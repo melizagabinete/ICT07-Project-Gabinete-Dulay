@@ -1,0 +1,36 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Milestone alerts – OJT Manager{% endblock %}
+{% block workflow %}
+{% if advisor_view %}
+  <div class="row g-3">
+    <div class="col-lg-6"><section class="card h-100"><div class="card-body">
+      <h2 class="h5">Overdue reports</h2>
+      {% for row in overdue %}
+        <div class="border-bottom py-2">
+          <h3 class="h6">{{ row.student }}</h3>
+          <ul class="small mb-1">
+            {% for milestone in row.missing %}<li>{{ milestone.title }} · due {{ milestone.due_date|date:"M j, Y" }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% empty %}<p class="text-muted mb-0">No overdue reports.</p>{% endfor %}
+    </div></section></div>
+    <div class="col-lg-6"><section class="card h-100"><div class="card-body">
+      <h2 class="h5">Trainees at high risk</h2>
+      {% for row in at_risk %}
+        <div class="border-bottom py-2"><h3 class="h6 mb-1">{{ row.name }}</h3><p class="small text-muted mb-0">{{ row.approved|floatformat:1 }} of {{ row.required }} hours approved</p></div>
+      {% empty %}<p class="text-muted mb-0">No trainees are currently flagged as high risk.</p>{% endfor %}
+    </div></section></div>
+  </div>
+{% else %}
+  <section class="card"><div class="card-body">
+    <h2 class="h5">Upcoming and overdue reports</h2>
+    {% for milestone in milestones %}
+      <div class="border-bottom py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><h3 class="h6 mb-1">{{ milestone.title }}</h3><span class="small text-muted">Due {{ milestone.due_date|date:"M j, Y" }}</span></div>
+        {% if milestone.due_date < today %}<span class="badge text-bg-danger">Overdue</span>{% else %}<span class="badge text-bg-warning">Due soon</span>{% endif %}
+      </div>
+    {% empty %}<p class="text-muted">No reports due in the next three days or overdue.</p>{% endfor %}
+    <a class="btn btn-sm btn-outline-gold mt-3" href="{% url 'student_dashboard' %}#weekly-reports">Open weekly reports</a>
+  </div></section>
+{% endif %}
+{% endblock %}

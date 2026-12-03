@@ -8,6 +8,8 @@
 2. API rate limiting & audit-logging middleware - `backend/app/middleware.py`, `AuditLog` table (viewable in `/admin/`)
 
 ## Quick start
+Use Python 3.10 or newer for Django 5.2 LTS.
+
 ```bash
 python -m venv venv 
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -32,12 +34,25 @@ Create an admin: `python manage.py createsuperuser` (the admin site is at `/admi
 | Advisor (2nd) | `ej.faye.dulay` — Ej Faye Dulay | `Advisor@12345` |
 | Student | `maria`, `juan`, `ana`, `carlo` (advisor Meliza Gabinete) | `Student@12345` |
 | Student | `liza`, `paolo` (advisor Ej Faye Dulay) | `Student@12345` |
+| Coordinator | `Rizal` | `Coordinator@12345` |
+| Company Supervisor | `lara` | `CompanySupervisor@12345` |
 
 Demo students cover low, medium and high risk so the filters and charts have something to show. `python manage.py seed_demo --reset` rebuilds them.
 New advisors can self-register with the `ADVISOR_INVITE_CODE` from your `.env`.
 
 ### PostgreSQL / MySQL
 Set `DB_ENGINE=postgres` (or `mysql`) and the `DB_*` values in `.env`, then `pip install psycopg2-binary` (or `mysqlclient`).
+
+Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js 4.4.3 are served from `static/vendor/`. Each directory includes its upstream license.
+
+## Placement and attendance workflows
+
+- **Coordinators** approve student placement dates and required hours from `/coordinator/`. New students wait for approval before attendance and report submission open. Existing placements are carried forward as approved by migration `0002`. An administrator can create a user with the **School Coordinator** role in Django admin. Superusers can also open the coordinator workspace.
+- **Company supervisors** accept a placement-specific invitation created by the coordinator. The link expires in seven days, is single use, and can be revoked. An existing supervisor accepts with the matching account. Supervisors can comment on assigned trainees’ completed task logs. The faculty advisor retains approval authority. Supervisor access can be removed by the coordinator.
+- **Attendance corrections** are requested from a daily log or from an open clock. The student enters the corrected times and a reason. Advisors see pending requests and decision history. Approval updates the attendance hours and keeps the original and proposed times. Requests are closed as stale if the underlying log changes before approval.
+- **In-app reminders** show missing reports due within three days and overdue reports on the student dashboard. Cohort alerts flag overdue reports and trainees with a high attendance risk for the assigned advisor. The dashboard recalculates alerts as data changes.
+
+After updating, install the current requirements and run `python backend/manage.py migrate` from the repository root.
 
 ## Project structure
 ```

@@ -1,0 +1,30 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Review a correction – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">{{ correction.log.placement.student.display_name }} · {{ correction.log.log_date|date:"M j, Y" }}</p>{% endblock %}
+{% block header_actions %}<a class="btn btn-sm" href="{% url 'advisor_corrections' %}">Back to corrections</a>{% endblock %}
+{% block workflow %}
+<section class="card"><div class="card-body">
+  {% include 'workflows/times.html' with item=correction %}
+  <h2 class="h6 mt-3">Reason for correction</h2>
+  <p class="text-break">{{ correction.reason }}</p>
+  {% if correction.original_tasks and correction.original_tasks != correction.tasks %}
+    <h2 class="h6">Original tasks</h2><p class="text-break">{{ correction.original_tasks }}</p>
+  {% endif %}
+  <h2 class="h6">Tasks completed</h2>
+  <p class="text-break">{{ correction.tasks }}</p>
+  {% if correction.status == 'pending' %}
+    <form method="post">{% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.remarks.errors }}{{ form.action.errors }}
+      <label class="form-label" for="remarks">Decision note (required to reject)</label>
+      <textarea class="form-control mb-3" id="remarks" name="remarks" maxlength="500" rows="3">{{ form.remarks.value|default_if_none:'' }}</textarea>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-gold" name="action" value="approve">Approve corrected hours</button>
+        <button class="btn btn-outline-danger" name="action" value="reject">Reject request</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="review-decision mb-0">{{ correction.get_status_display }}{% if correction.decision_note %} · {{ correction.decision_note }}{% endif %}</p>
+  {% endif %}
+</div></section>
+{% endblock %}

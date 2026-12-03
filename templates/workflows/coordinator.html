@@ -1,0 +1,17 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Coordinator dashboard – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">Approve placements and assign company supervisors.</p>{% endblock %}
+{% block header_actions %}{% if user.is_staff %}<a class="btn btn-sm" href="{% url 'admin:index' %}">Administration</a>{% endif %}{% endblock %}
+{% block workflow %}
+<div class="row g-3">
+  {% for placement in placements %}
+    <div class="col-md-6 col-xl-4"><article class="card h-100"><div class="card-body">
+      <span class="badge {% if placement.is_approved %}text-bg-success{% else %}text-bg-warning{% endif %} mb-2">{{ placement.is_approved|yesno:"Approved,Awaiting approval" }}</span>
+      <h2 class="h5">{{ placement.student.display_name }}</h2>
+      <p class="mb-2">{{ placement.company.name }} · {{ placement.required_hours }} h</p>
+      <p class="small text-muted">{% if placement.supervisor %}Supervisor: {{ placement.supervisor.display_name }}{% else %}Supervisor unassigned{% endif %}</p>
+      <a class="btn btn-sm btn-outline-gold" href="{% url 'coordinator_placement' placement.pk %}">Manage placement</a>
+    </div></article></div>
+  {% empty %}<p class="text-muted">No placements yet.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,12 +1,14 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from ..forms import GradeForm, MilestoneForm, ReviewForm
 from ..http import fail, form_fail, json_body, ok
-from ..models import DailyLog, Milestone, Placement, Submission
+from ..models import AttendanceCorrection, DailyLog, Milestone, Placement, Submission
 from ..services import advisor_student_rows, serialize_log, serialize_submission, student_progress
+from .workflows import overdue_reports
 
 
 def dashboard(request):
@@ -23,6 +25,11 @@ def api_summary(request):
         total_students=len(rows),
         risk=counts,
         pending_logs=sum(r["pending_logs"] for r in rows),
+        pending_corrections=AttendanceCorrection.objects.filter(
+            log__placement__advisor=request.user, log__placement__is_approved=True,
+            status=AttendanceCorrection.Status.PENDING,
+        ).count(),
+        alerts=counts["high"] + sum(len(row["missing"]) for row in overdue_reports(request.user)),
         ungraded=sum(r["ungraded_submissions"] for r in rows),
         avg_progress=round(sum(r["percent"] for r in rows) / len(rows), 1) if rows else 0,
     )
@@ -32,26 +39,46 @@ def api_summary(request):
 def api_students(request):
     risk = request.GET.get("risk", "")
     risk = risk if risk in ("high", "medium", "low", "completed") else None
-    return ok(students=advisor_student_rows(request.user, risk=risk, query=request.GET.get("q", "").strip()[:100]))
+    students = advisor_student_rows(request.user, risk=risk, query=request.GET.get("q", "").strip()[:100])
+    if request.GET.get("pending") == "1":
+        students = [student for student in students if student["pending_logs"]]
+    return ok(students=students)
 
 
 def _own_placement(request, pk):
-    return get_object_or_404(Placement.objects.select_related("student", "company"), pk=pk, advisor=request.user)
+    return get_object_or_404(Placement.objects.select_related("student", "company"), pk=pk, advisor=request.user, is_approved=True)
 
 
 @require_GET
 def api_student_logs(request, pk):
     placement = _own_placement(request, pk)
+    snapshot = timezone.now()
+    logs = placement.logs.all()
+    pending = logs.filter(status=DailyLog.Status.PENDING, clock_out__isnull=False)
+    visible_logs = pending if request.GET.get("pending") == "1" else logs
     return ok(
         student={"id": placement.pk, "name": placement.student.display_name, "company": placement.company.name},
         summary=student_progress(placement),
-        logs=[serialize_log(l) for l in placement.logs.all()[:200]],
+        logs=[_serialize_advisor_log(log) for log in visible_logs.prefetch_related("supervisor_reviews__supervisor")[:200]],
+        pending_ids=list(pending.filter(updated_at__lte=snapshot).values_list("pk", flat=True)),
+        review_snapshot=snapshot.isoformat(),
     )
+
+
+def _serialize_advisor_log(log):
+    data = serialize_log(log)
+    data["supervisor_reviews"] = [{
+        "supervisor": review.supervisor.display_name if review.supervisor else "Former supervisor",
+        "recommendation": review.get_recommendation_display(),
+        "note": review.note,
+        "current": review.log_version == log.updated_at,
+    } for review in log.supervisor_reviews.all()]
+    return data
 
 
 @require_POST
 def api_review_log(request, pk):
-    log = get_object_or_404(DailyLog, pk=pk, placement__advisor=request.user)   # only your own advisees' logs
+    log = get_object_or_404(DailyLog, pk=pk, placement__advisor=request.user, placement__is_approved=True)   # only your own advisees' logs
     body = json_body(request)
     if body is None:
         return fail("Invalid JSON body.")
@@ -60,19 +87,53 @@ def api_review_log(request, pk):
         return form_fail(form)
     if log.clock_out is None:
         return fail("This log is still open (student has not clocked out).", 409)
-    approve = form.cleaned_data["action"] == "approve"
-    log.status = DailyLog.Status.APPROVED if approve else DailyLog.Status.REJECTED
-    log.remarks = form.cleaned_data["remarks"]
-    log.reviewed_by, log.reviewed_at = request.user, timezone.now()
-    log.save()
-    return ok(log=serialize_log(log), summary=student_progress(log.placement))
+    if log.status != DailyLog.Status.PENDING:
+        return fail("This log already has a decision. Review is available when a log is pending.", 409)
+    if "version" in body and body["version"] != log.updated_at.isoformat():
+        return fail("This log changed since you opened it. Refresh the logs before reviewing it.", 409)
+
+    status = DailyLog.Status.APPROVED if form.cleaned_data["action"] == "approve" else DailyLog.Status.REJECTED
+    reviewed_at = timezone.now()
+    updated = DailyLog.objects.filter(
+        pk=log.pk, status=DailyLog.Status.PENDING, updated_at=log.updated_at, clock_out__isnull=False,
+    ).update(
+        status=status, remarks=form.cleaned_data["remarks"],
+        reviewed_by=request.user, reviewed_at=reviewed_at, updated_at=reviewed_at,
+    )
+    if not updated:
+        return fail("This log changed during review. Refresh the logs to see its current status.", 409)
+    log.refresh_from_db()
+    return ok(
+        log=_serialize_advisor_log(log), summary=student_progress(log.placement),
+    )
 
 
 @require_POST
 def api_approve_all(request, pk):
     placement = _own_placement(request, pk)
-    count = placement.logs.filter(status=DailyLog.Status.PENDING, clock_out__isnull=False).update(
-        status=DailyLog.Status.APPROVED, reviewed_by=request.user, reviewed_at=timezone.now(), remarks=""
+    pending = placement.logs.filter(status=DailyLog.Status.PENDING, clock_out__isnull=False)
+    if request.body:
+        body = json_body(request)
+        if not isinstance(body, dict):
+            return fail("Invalid JSON body.")
+        if "log_ids" in body:
+            log_ids = body["log_ids"]
+            if not isinstance(log_ids, list) or any(type(pk) is not int or pk < 1 or pk > 2**63 - 1 for pk in log_ids):
+                return fail("Invalid log IDs.")
+            pending = pending.filter(pk__in=log_ids)
+        if "review_snapshot" in body:
+            snapshot = body["review_snapshot"]
+            try:
+                timestamp = parse_datetime(snapshot) if isinstance(snapshot, str) else None
+            except ValueError:
+                timestamp = None
+            if timestamp is None or timezone.is_naive(timestamp):
+                return fail("Invalid review snapshot.")
+            pending = pending.filter(updated_at__lte=timestamp)
+    reviewed_at = timezone.now()
+    count = pending.update(
+        status=DailyLog.Status.APPROVED, reviewed_by=request.user, reviewed_at=reviewed_at,
+        updated_at=reviewed_at, remarks="",
     )
     return ok(approved=count, summary=student_progress(placement))
 

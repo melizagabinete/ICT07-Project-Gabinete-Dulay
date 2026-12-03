@@ -22,7 +22,7 @@ def to_hours(td):
 
 
 def get_placement(user):
-    return Placement.objects.select_related("company", "advisor", "student").filter(student=user).first()
+    return Placement.objects.select_related("company", "advisor", "student").filter(student=user, is_approved=True).first()
 
 
 def student_progress(placement):
@@ -58,8 +58,14 @@ def serialize_log(log):
         "tasks": log.tasks,
         "status": log.status,
         "remarks": log.remarks,
+        "reviewed_at": local(log.reviewed_at).isoformat() if log.reviewed_at else None,
+        "version": log.updated_at.isoformat(),
+        "correction_url": f"/student/corrections/{log.pk}/",
+
         "editable": log.status != DailyLog.Status.APPROVED and log.clock_out is not None,
-        "deletable": log.status != DailyLog.Status.APPROVED,
+        "deletable": log.status != DailyLog.Status.APPROVED and not (
+            getattr(log, "has_correction", False) or getattr(log, "has_supervisor_review", False)
+        ),
     }
 
 
@@ -105,7 +111,7 @@ def advisor_student_rows(advisor, risk=None, query=None):
     One row per advisee with hours aggregated in the ORM. Filtering by risk happens after
     the aggregation because risk is derived from the aggregated hours + dates.
     """
-    qs = Placement.objects.filter(advisor=advisor).select_related("student", "company")
+    qs = Placement.objects.filter(advisor=advisor, is_approved=True).select_related("student", "company")
     if query:
         qs = qs.filter(
             Q(student__first_name__icontains=query) | Q(student__last_name__icontains=query)

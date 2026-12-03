@@ -23,7 +23,9 @@ from django.db.models import F, Q
 class User(AbstractUser):
     class Role(models.TextChoices):
         STUDENT = "student", "Student Trainee"
-        ADVISOR = "advisor", "Faculty Advisor / Industry Mentor"
+        ADVISOR = "advisor", "Faculty Advisor"
+        SUPERVISOR = "supervisor", "Company Supervisor"
+        COORDINATOR = "school_ops", "School Coordinator"
 
     email = models.EmailField("email address", unique=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT, db_index=True)
@@ -64,6 +66,15 @@ class Placement(models.Model):
         limit_choices_to={"role": "advisor"},
     )
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="placements")
+    supervisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="supervised_placements", limit_choices_to={"role": "supervisor"},
+    )
+    is_approved = models.BooleanField(default=False, db_index=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="approved_placements",
+    )
     required_hours = models.PositiveIntegerField(
         default=480, validators=[MinValueValidator(1), MaxValueValidator(2000)]
     )
@@ -122,6 +133,66 @@ class DailyLog(models.Model):
     def hours(self):
         d = self.duration
         return round(d.total_seconds() / 3600, 2) if d else 0.0
+
+
+class AttendanceCorrection(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        STALE = "stale", "Log changed"
+
+    log = models.ForeignKey(DailyLog, on_delete=models.PROTECT, related_name="corrections")
+    original_in = models.DateTimeField()
+    original_out = models.DateTimeField(null=True)
+    original_status = models.CharField(max_length=10, choices=DailyLog.Status.choices)
+    original_version = models.DateTimeField()
+    original_tasks = models.TextField(blank=True)
+    proposed_in = models.DateTimeField()
+    proposed_out = models.DateTimeField()
+    tasks = models.TextField()
+    reason = models.CharField(max_length=500)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="decided_corrections",
+    )
+    decided_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["log"], condition=Q(status="pending"), name="unique_pending_correction"),
+            models.CheckConstraint(check=Q(proposed_out__gt=F("proposed_in")), name="correction_out_after_in"),
+        ]
+
+
+class SupervisorInvitation(models.Model):
+    placement = models.OneToOneField(Placement, on_delete=models.CASCADE, related_name="supervisor_invitation")
+    email = models.EmailField()
+    token_digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+
+class SupervisorReview(models.Model):
+    class Recommendation(models.TextChoices):
+        CONFIRMED = "confirmed", "Work confirmed"
+        FOLLOW_UP = "follow_up", "Needs follow-up"
+
+    log = models.ForeignKey(DailyLog, on_delete=models.PROTECT, related_name="supervisor_reviews")
+    supervisor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    log_version = models.DateTimeField()
+    recommendation = models.CharField(max_length=12, choices=Recommendation.choices)
+    note = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["log", "supervisor", "log_version"], name="unique_supervisor_log_review"),
+        ]
 
 
 class Milestone(models.Model):

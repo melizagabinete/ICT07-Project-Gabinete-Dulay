@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-xl workspace py-4">
+  <header class="workspace-header mb-4">
+    <div><h1 class="workspace-title">{% firstof heading page_title %}</h1>{% block header_detail %}{% endblock %}</div>
+    <div class="workspace-exports">{% block header_actions %}<a class="btn btn-sm" href="{% url 'dashboard' %}">Back to dashboard</a>{% endblock %}</div>
+  </header>
+  {% block workflow %}{% endblock %}
+</div>
+{% endblock %}

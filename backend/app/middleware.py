@@ -19,6 +19,7 @@ from .utils import client_ip, is_api_request
 
 RATE_WINDOW_SECONDS = 60
 AUTH_PATHS = ("/login/", "/signup/")
+INVITE_PREFIX = "/accept-supervisor-invite/"
 
 
 class RateLimitMiddleware:
@@ -30,7 +31,9 @@ class RateLimitMiddleware:
             return self.get_response(request)
 
         ip = client_ip(request) or "unknown"
-        is_auth_attempt = request.method == "POST" and request.path in AUTH_PATHS
+        is_auth_attempt = request.method == "POST" and (
+            request.path in AUTH_PATHS or request.path.startswith(INVITE_PREFIX)
+        )
         limit = settings.AUTH_RATE_LIMIT_PER_MIN if is_auth_attempt else settings.RATE_LIMIT_PER_MIN
         bucket = int(time.time() // RATE_WINDOW_SECONDS)
         key = f"rl:{'auth' if is_auth_attempt else 'all'}:{ip}:{bucket}"
@@ -46,7 +49,8 @@ class RateLimitMiddleware:
 
         if count > limit:
             retry_after = RATE_WINDOW_SECONDS - int(time.time() % RATE_WINDOW_SECONDS)
-            log_event(request, "rate_limited", 429)
+            if not request.path.startswith(INVITE_PREFIX):
+                log_event(request, "rate_limited", 429)
             if is_api_request(request):
                 resp = JsonResponse({"ok": False, "error": "Too many requests. Please slow down."}, status=429)
             else:
@@ -86,13 +90,13 @@ class AuditLogMiddleware:
             return "signup_success" if status in (301, 302) else "signup_failed"
         if method == "POST" and path == "/logout/":
             return "logout"
-        if status in (401, 403):
+        if status in (401, 403) and not path.startswith(INVITE_PREFIX):
             return "access_denied"
         if path.startswith("/reports/"):
             return "report_export"
         if path.startswith("/files/"):
             return "file_download"
-        if method in self.UNSAFE and path.startswith(("/api/advisor/", "/api/student/")):
+        if method in self.UNSAFE and path.startswith(("/api/advisor/", "/api/student/", "/advisor/corrections/", "/student/corrections/", "/coordinator/", "/supervisor/")):
             match = getattr(request, "resolver_match", None)
             return (match.url_name if match and match.url_name else path)
         return None
@@ -106,6 +110,8 @@ RBAC_RULES = (
     ("/advisor/", User.Role.ADVISOR),
     ("/api/advisor/", User.Role.ADVISOR),
     ("/reports/advisor/", User.Role.ADVISOR),
+    ("/supervisor/", User.Role.SUPERVISOR),
+    ("/coordinator/", User.Role.COORDINATOR),
     ("/files/", None),
 )
 
@@ -125,7 +131,10 @@ class RBACMiddleware:
                         status=401,
                     )
                 return redirect_to_login(request.get_full_path())          # unauthenticated -> redirect
-            if role is not None and request.user.role != role:
+            permitted = role is None or request.user.role == role
+            if role == User.Role.COORDINATOR and request.user.is_superuser:
+                permitted = True
+            if not permitted:
                 if is_api_request(request):
                     return JsonResponse({"ok": False, "error": "You do not have permission to do that."}, status=403)
                 return render(request, "403.html", status=403)             # wrong role -> 403 Forbidden

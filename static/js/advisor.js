@@ -3,22 +3,33 @@
   'use strict';
   const root = document.getElementById('advisor-app');
   if (!root) return;
-  const { api, h, toast, debounce, fmtDate, fmtDateTime, badge, busy, validateForm, STATUS_BADGE, RISK_BADGE } = window.OJT;
+  const { api, h, toast, debounce, fmtDate, fmtDateTime, fmtTime, badge, busy, retryable, validateForm, STATUS_BADGE, RISK_BADGE } = window.OJT;
   const $ = (id) => document.getElementById(id);
   let riskChart = null, progressChart = null, currentPlacement = null, gradeId = null;
+  let pendingIds = [];
+  let reviewSnapshot = null;
+  let reviewSaving = false;
+  let reviewTrigger = null;
   const RISK_COLORS = { high: '#dc2626', medium: '#f59e0b', low: '#16a34a', completed: '#2563eb' };
 
   // ------------------------------------------------------------------ summary + charts
-  async function loadSummary() {
+  const loadSummary = retryable('advisor-summary-error', async (isCurrent) => {
     const d = await api('/api/advisor/summary/');
+    if (!isCurrent()) return;
     $('st-total').textContent = d.total_students;
     $('st-high').textContent = d.risk.high;
     $('st-logs').textContent = d.pending_logs;
     $('st-subs').textContent = d.ungraded;
-  }
+    const counters = { 'advisor-correction-count': d.pending_corrections, 'advisor-alert-count': d.alerts };
+    Object.entries(counters).forEach(([id, count]) => {
+      $(id).textContent = count;
+      $(id).hidden = !count;
+    });
+  }, 'Could not load advisor totals.');
 
-  async function loadCharts() {
+  const loadCharts = retryable('advisor-charts-error', async (isCurrent) => {
     const d = await api('/api/advisor/chart/');
+    if (!isCurrent()) return;
     const keys = ['high', 'medium', 'low', 'completed'];
     const rdata = keys.map((k) => d.risk[k]);
     if (riskChart) { riskChart.data.datasets[0].data = rdata; riskChart.update(); }
@@ -30,98 +41,241 @@
     if (progressChart) { progressChart.data.labels = d.progress.labels; progressChart.data.datasets[0].data = d.progress.percent; progressChart.update(); }
     else progressChart = new Chart($('progress-chart'), {
       type: 'bar',
-      data: { labels: d.progress.labels, datasets: [{ label: 'Approved progress %', data: d.progress.percent, backgroundColor: '#14532d' }] },
+      data: { labels: d.progress.labels, datasets: [{ label: 'Approved progress %', data: d.progress.percent, backgroundColor: '#137659' }] },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { min: 0, max: 100 } }, plugins: { legend: { display: false } } },
     });
-  }
+  }, 'Could not load advisor charts.');
 
   // ------------------------------------------------------------------ students table (AJAX filter)
-  async function loadStudents() {
+  const loadStudents = retryable('advisor-students-error', async (isCurrent) => {
     const params = new URLSearchParams({ risk: $('f-risk').value, q: $('f-search').value.trim() });
+    if ($('f-pending').checked) params.set('pending', '1');
     const { students } = await api(`/api/advisor/students/?${params}`);
+    if (!isCurrent()) return;
+    params.delete('pending');
     // keep export links in sync with the active filter
     $('export-csv').href = `/reports/advisor/students.csv?${params}`;
     $('export-pdf').href = `/reports/advisor/students.pdf?${params}`;
     const body = $('students-body');
     body.replaceChildren();
-    if (!students.length) { body.append(h('tr', {}, h('td', { colspan: 7, class: 'text-center text-muted py-4' }, 'No students match.'))); return; }
+    if (!students.length) { body.append(h('tr', {}, h('td', { colspan: 7, class: 'text-center text-muted py-4' }, $('f-pending').checked ? 'No students match the pending review filter.' : 'No students match.'))); return; }
     students.forEach((s) => body.append(
       h('tr', {},
         h('td', {}, h('div', { class: 'fw-semibold' }, s.name), h('div', { class: 'small text-muted' }, `@${s.username}`)),
-        h('td', { class: 'd-none d-md-table-cell' }, s.company),
-        h('td', {},
+        h('td', { class: 'd-none d-md-table-cell', 'data-label': 'Company' }, s.company),
+        h('td', { 'data-label': 'Progress' },
           h('div', { class: 'progress', style: 'height:10px' }, h('div', { class: 'progress-bar bg-green', style: `width:${s.percent}%` })),
           h('div', { class: 'small text-muted mt-1' }, `${s.approved.toFixed(1)} / ${s.required} h (${s.percent}%)`)),
-        h('td', { class: 'd-none d-lg-table-cell' }, s.pending_logs ? badge({ p: 'text-bg-warning' }, 'p', s.pending_logs) : '0'),
-        h('td', { class: 'd-none d-lg-table-cell small' }, s.last_log ? fmtDate(s.last_log) : 'Never'),
-        h('td', {}, badge(RISK_BADGE, s.risk, s.risk)),
-        h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: () => openReview(s.id) }, 'Review')))));
-  }
-  const reloadStudents = debounce(() => loadStudents().catch((e) => toast(e.message, 'error')), 300);
-  $('f-risk').addEventListener('change', reloadStudents);
+        h('td', { class: 'd-none d-lg-table-cell', 'data-label': 'Pending logs' }, s.pending_logs ? badge({ p: 'text-bg-warning' }, 'p', s.pending_logs) : '0'),
+        h('td', { class: 'd-none d-lg-table-cell small', 'data-label': 'Last log' }, s.last_log ? fmtDate(s.last_log) : 'Never'),
+        h('td', { 'data-label': 'Risk' }, badge(RISK_BADGE, s.risk, s.risk)),
+        h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: (e) => openReview(s.id, e.currentTarget) }, 'Review')))));
+  }, 'Could not load students.');
+  const reloadStudents = debounce(loadStudents);
+  $('f-risk').addEventListener('change', loadStudents);
+  $('f-pending').addEventListener('change', loadStudents);
   $('f-search').addEventListener('input', reloadStudents);
 
   // ------------------------------------------------------------------ review modal
   const reviewModal = new bootstrap.Modal($('reviewModal'));
 
-  async function openReview(placementId) {
+  function openReview(placementId, trigger) {
     currentPlacement = placementId;
-    await renderReview();
+    reviewTrigger = trigger;
+    pendingIds = [];
+    updateBulkButton();
+    $('rv-name').textContent = 'Review attendance';
+    $('rv-sub').textContent = '';
+    $('rv-bar').style.width = '0%';
+    $('rv-error').replaceChildren(h('p', { class: 'text-muted mb-0', role: 'status' }, 'Loading logs…'));
+    $('rv-body').replaceChildren();
     reviewModal.show();
+    renderReview();
   }
 
-  async function renderReview() {
-    const d = await api(`/api/advisor/students/${currentPlacement}/logs/`);
+  $('reviewModal').addEventListener('hidden.bs.modal', () => {
+    refreshReviewFocus();
+    currentPlacement = null;
+  });
+
+  function refreshReviewFocus() {
+    (reviewTrigger?.isConnected ? reviewTrigger : $('f-pending')).focus();
+  }
+
+  const renderReview = retryable('rv-error', async (isCurrent) => {
+    const placement = currentPlacement;
+    if (placement === null) return;
+    const pendingOnly = $('f-pending').checked;
+    const d = await api(`/api/advisor/students/${placement}/logs/${pendingOnly ? '?pending=1' : ''}`);
+    if (!isCurrent() || currentPlacement !== placement) return;
     $('rv-name').textContent = d.student.name;
-    $('rv-sub').textContent = `${d.student.company} - ${d.summary.approved.toFixed(1)} of ${d.summary.required} h approved`;
-    $('rv-bar').style.width = `${d.summary.percent}%`;
-    const body = $('rv-body');
-    body.replaceChildren();
-    if (!d.logs.length) body.append(h('tr', {}, h('td', { colspan: 5, class: 'text-center text-muted py-4' }, 'No logs yet.')));
-    d.logs.forEach((l) => body.append(reviewRow(l)));
+    updateReviewProgress(d.student.company, d.summary);
+    pendingIds = d.pending_ids;
+    reviewSnapshot = d.review_snapshot;
+    updateBulkButton();
+    $('rv-body').replaceChildren(...d.logs.map(reviewCard));
+    if (!d.logs.length) {
+      $('rv-body').append(h('p', { class: 'text-muted mb-0' }, pendingOnly ? 'No logs left to review.' : 'No logs yet.'));
+    }
+  }, 'Could not load attendance logs.');
+
+  function updateReviewProgress(company, summary) {
+    $('rv-sub').textContent = `${company} · ${summary.approved.toFixed(1)} of ${summary.required} h approved`;
+    $('rv-sub').dataset.company = company;
+    $('rv-bar').style.width = `${summary.percent}%`;
   }
 
-  function reviewRow(l) {
-    const remarks = h('input', { class: 'form-control form-control-sm mb-1', placeholder: 'Remarks (required to reject)', maxlength: 500, value: l.remarks || '', 'aria-label': 'Remarks' });
-    const mk = (action, cls, label) => h('button', { class: `btn btn-sm ${cls}`, type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
-      const res = await api(`/api/advisor/logs/${l.id}/review/`, { method: 'POST', body: { action, remarks: remarks.value } });
-      toast(action === 'approve' ? 'Log approved.' : 'Log rejected.');
-      await Promise.all([renderReview(), loadStudents(), loadSummary(), loadCharts()]);
-    }) }, label);
-    const controls = l.clock_out
-      ? h('div', {}, remarks, h('div', { class: 'd-flex gap-1' }, mk('approve', 'btn-success', 'Approve'), mk('reject', 'btn-outline-danger', 'Reject')))
-      : h('span', { class: 'small text-muted' }, 'Still clocked in');
-    return h('tr', {},
-      h('td', { class: 'text-nowrap' }, fmtDate(l.date), h('div', { class: 'small text-muted' }, l.clock_out ? `${new Date(l.clock_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${new Date(l.clock_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '')),
-      h('td', {}, l.clock_out ? l.hours.toFixed(2) : '-'),
-      h('td', { class: 'task-cell' }, l.tasks),
-      h('td', {}, badge(STATUS_BADGE, l.status)),
-      h('td', {}, controls));
+  function updateBulkButton() {
+    const button = $('rv-approve-all');
+    button.disabled = reviewSaving || !pendingIds.length;
+    button.textContent = pendingIds.length ? `Approve all pending (${pendingIds.length})` : 'Approve all pending';
   }
 
-  $('rv-approve-all').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const res = await api(`/api/advisor/students/${currentPlacement}/approve-all/`, { method: 'POST', body: {} });
-    toast(res.approved ? `${res.approved} log(s) approved.` : 'Nothing pending to approve.', res.approved ? 'success' : 'warning');
-    await Promise.all([renderReview(), loadStudents(), loadSummary(), loadCharts()]);
-  }));
+  function reviewCard(log) {
+    const canReview = log.clock_out && log.status === 'pending';
+    const label = `rv-remarks-${log.id}`;
+    const remarks = h('textarea', { id: label, class: 'form-control mb-2', rows: 2, maxlength: 500 }, log.remarks || '');
+    const actions = h('fieldset', { class: 'mb-0' },
+      h('label', { class: 'form-label mb-1 small fw-semibold', for: label }, 'Remarks (required to reject)'),
+      remarks, h('div', { class: 'd-flex flex-wrap gap-2' },
+        h('button', { class: 'btn btn-sm btn-success', type: 'button', onclick: () => save('approve') }, 'Approve'),
+        h('button', { class: 'btn btn-sm btn-outline-danger', type: 'button', onclick: () => save('reject') }, 'Reject')));
+    const error = h('div', { class: 'small text-danger mt-2', role: 'alert' });
+    const card = h('article', { class: 'review-card border rounded-3 p-3' },
+      h('div', { class: 'd-flex flex-wrap align-items-start justify-content-between gap-2 mb-2' },
+        h('div', {},
+          h('h3', { class: 'h6 mb-1' }, fmtDate(log.date)),
+          h('div', { class: 'small text-muted' },
+            log.clock_out ? `${fmtTime(log.clock_in)} – ${fmtTime(log.clock_out)} · ${log.hours.toFixed(2)} h` : `Clocked in at ${fmtTime(log.clock_in)}`)),
+        badge(STATUS_BADGE, log.status)),
+      h('p', { class: 'task-cell mb-3' }, log.tasks || (log.clock_out ? 'No tasks recorded.' : 'Still clocked in.')),
+      ...(log.supervisor_reviews || []).map((review) => h('aside', { class: 'review-decision mb-3' },
+        h('div', { class: 'small fw-semibold' }, 'Supervisor review · ', review.recommendation),
+        h('p', { class: 'mb-1' }, review.note),
+        h('div', { class: 'small text-muted' }, review.supervisor, review.current ? '' : ' · Earlier log version'))),
+      canReview ? actions : decisionDetails(),
+      canReview ? error : null);
+
+    function decisionDetails() {
+      if (!log.clock_out) return null;
+      const message = log.status === 'rejected'
+        ? 'The student can revise and resubmit this log.'
+        : 'These hours are included in the student’s approved total.';
+      return h('div', { class: 'review-decision' },
+        h('div', { class: 'small fw-semibold' }, h('i', { class: 'bi bi-lock me-1', 'aria-hidden': 'true' }),
+          log.status === 'rejected' ? 'Returned for revision' : 'Approved hours'),
+        log.reviewed_at ? h('div', { class: 'small text-muted' }, 'Reviewed ', fmtDateTime(log.reviewed_at)) : null,
+        log.remarks ? h('p', { class: 'mb-1 mt-2' }, log.remarks) : null,
+        h('div', { class: 'small text-muted' }, message));
+    }
+
+    async function save(action) {
+      if (reviewSaving) return;
+      if (action === 'reject' && !remarks.value.trim()) {
+        error.textContent = 'Enter remarks before rejecting this log.';
+        remarks.focus();
+        return;
+      }
+      const placement = currentPlacement;
+      reviewSaving = true;
+      actions.disabled = true;
+      updateBulkButton();
+      error.textContent = '';
+      try {
+        const result = await api(`/api/advisor/logs/${log.id}/review/`, { method: 'POST', body: { action, remarks: remarks.value, version: log.version } });
+        if (currentPlacement === placement && card.isConnected) {
+          pendingIds = pendingIds.filter((id) => id !== log.id);
+          updateReviewProgress($('rv-sub').dataset.company, result.summary);
+          if ($('f-pending').checked) {
+            card.remove();
+            if (!$('rv-body').children.length) await renderReview();
+          } else {
+            card.replaceWith(reviewCard(result.log));
+          }
+          $('reviewModal').querySelector('.btn-close').focus();
+        }
+        toast(action === 'approve' ? 'Log approved.' : 'Log rejected.');
+        await Promise.all([loadStudents(), loadSummary(), loadCharts()]);
+      } catch (e) {
+        error.textContent = e.message;
+        if (e.status === 409) {
+          actions.hidden = true;
+          error.append(' ', h('button', {
+            type: 'button', class: 'btn btn-sm btn-outline-secondary',
+            onclick: () => Promise.all([renderReview(), loadStudents(), loadSummary()]),
+          }, 'Refresh logs'));
+        }
+      } finally {
+        reviewSaving = false;
+        actions.disabled = false;
+        updateBulkButton();
+      }
+    }
+
+    return card;
+  }
+
+  $('rv-approve-all').addEventListener('click', async () => {
+    const ids = pendingIds;
+    if (reviewSaving || !ids.length) return;
+    const label = ids.length === 1 ? 'log' : 'logs';
+    if (!window.confirm(`Approve ${ids.length} pending ${label} for ${$('rv-name').textContent}?`)) return;
+    const placement = currentPlacement;
+    reviewSaving = true;
+    updateBulkButton();
+    try {
+      const result = await api(`/api/advisor/students/${placement}/approve-all/`, { method: 'POST', body: { log_ids: ids, review_snapshot: reviewSnapshot } });
+      toast(result.approved ? `Approved ${result.approved} of ${ids.length} pending ${label}.` : 'No selected logs were still pending in the version you reviewed.', result.approved ? 'success' : 'warning');
+      if (currentPlacement === placement) {
+        pendingIds = [];
+        await renderReview();
+      }
+      await Promise.all([loadStudents(), loadSummary(), loadCharts()]);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      reviewSaving = false;
+      updateBulkButton();
+    }
+  });
 
   // ------------------------------------------------------------------ submissions + grading
-  async function loadSubmissions() {
+  const loadSubmissions = retryable('advisor-subs-error', async (isCurrent) => {
     const params = new URLSearchParams({ status: $('s-status').value, q: $('s-search').value.trim() });
     const { submissions } = await api(`/api/advisor/submissions/?${params}`);
+    if (!isCurrent()) return;
     const body = $('subs-body');
     body.replaceChildren();
     if (!submissions.length) { body.append(h('tr', {}, h('td', { colspan: 5, class: 'text-center text-muted py-4' }, 'No submissions found.'))); return; }
     submissions.forEach((s) => body.append(h('tr', {},
       h('td', {}, s.student),
-      h('td', {}, `Wk ${s.week}: ${s.milestone}`, h('div', {}, h('a', { class: 'small', href: s.download_url }, h('i', { class: 'bi bi-download me-1' }), s.name))),
-      h('td', { class: 'd-none d-md-table-cell small' }, fmtDateTime(s.uploaded_at), s.late ? h('span', { class: 'badge text-bg-danger ms-1' }, 'Late') : null),
-      h('td', {}, s.graded ? `${s.score}/${s.max_score}` : badge({ p: 'text-bg-warning' }, 'p', 'Ungraded')),
+      h('td', { 'data-label': 'Milestone' }, `Wk ${s.week}: ${s.milestone}`, h('div', {}, h('a', { class: 'small', href: s.download_url }, h('i', { class: 'bi bi-download me-1' }), s.name))),
+      h('td', { class: 'd-none d-md-table-cell small', 'data-label': 'Submitted' }, fmtDateTime(s.uploaded_at), s.late ? h('span', { class: 'badge text-bg-danger ms-1' }, 'Late') : null),
+      h('td', { 'data-label': 'Score' }, s.graded ? `${s.score}/${s.max_score}` : badge({ p: 'text-bg-warning' }, 'p', 'Ungraded')),
       h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: () => openGrade(s) }, s.graded ? 'Regrade' : 'Grade')))));
-  }
-  const reloadSubs = debounce(() => loadSubmissions().catch((e) => toast(e.message, 'error')), 300);
-  $('s-status').addEventListener('change', reloadSubs);
+  }, 'Could not load submissions.');
+  const reloadSubs = debounce(loadSubmissions);
+  $('s-status').addEventListener('change', loadSubmissions);
   $('s-search').addEventListener('input', reloadSubs);
+
+  function openQueue(tab, focus, load) {
+    bootstrap.Tab.getOrCreateInstance(root.querySelector(`[data-bs-target="#${tab}"]`)).show();
+    $(focus).focus();
+    load();
+  }
+
+  $('queue-logs').addEventListener('click', () => {
+    $('f-pending').checked = true;
+    $('f-risk').value = '';
+    $('f-search').value = '';
+    openQueue('tab-students', 'f-pending', loadStudents);
+  });
+
+  $('queue-reports').addEventListener('click', () => {
+    $('s-status').value = 'pending';
+    $('s-search').value = '';
+    openQueue('tab-subs', 's-status', loadSubmissions);
+  });
 
   const gradeModal = new bootstrap.Modal($('gradeModal'));
   function openGrade(s) {
@@ -145,15 +299,16 @@
   });
 
   // ------------------------------------------------------------------ milestones
-  async function loadMilestones() {
+  const loadMilestones = retryable('advisor-milestones-error', async (isCurrent) => {
     const { milestones } = await api('/api/advisor/milestones/');
+    if (!isCurrent()) return;
     const body = $('milestones-body');
     body.replaceChildren();
     if (!milestones.length) { body.append(h('tr', {}, h('td', { colspan: 5, class: 'text-center text-muted py-3' }, 'No milestones yet.'))); return; }
     milestones.forEach((m) => body.append(h('tr', { dataset: { id: m.id } },
-      h('td', {}, m.week), h('td', {}, m.title), h('td', { class: 'text-nowrap' }, fmtDate(m.due_date)), h('td', {}, m.submissions),
+      h('td', { 'data-label': 'Week' }, m.week), h('td', {}, m.title), h('td', { class: 'text-nowrap', 'data-label': 'Due' }, fmtDate(m.due_date)), h('td', { 'data-label': 'Submissions' }, m.submissions),
       h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-danger', type: 'button', 'aria-label': 'Delete milestone', onclick: (e) => deleteMilestone(m, e.currentTarget) }, h('i', { class: 'bi bi-trash3' }))))));
-  }
+  }, 'Could not load milestones.');
 
   function deleteMilestone(m, btn) {
     busy(btn, async () => {
@@ -177,5 +332,5 @@
   });
 
   // ------------------------------------------------------------------ boot
-  Promise.all([loadSummary(), loadCharts(), loadStudents(), loadSubmissions(), loadMilestones()]).catch((e) => toast(e.message, 'error'));
+  Promise.all([loadSummary(), loadCharts(), loadStudents(), loadSubmissions(), loadMilestones()]);
 })();

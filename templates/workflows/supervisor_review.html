@@ -1,0 +1,20 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Review trainee work – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">{{ log.placement.student.display_name }} · {{ log.log_date|date:"M j, Y" }}</p>{% endblock %}
+{% block header_actions %}<a class="btn btn-sm" href="{% url 'supervisor_placement' log.placement_id %}">Back to trainee logs</a>{% endblock %}
+{% block workflow %}
+<section class="card"><div class="card-body">
+  <h2 class="h6">Tasks reported · {{ log.hours }} h</h2>
+  <p class="text-break">{{ log.tasks }}</p>
+  {% if previous %}
+    <div class="review-decision"><strong>{{ previous.get_recommendation_display }}</strong><p class="mb-0 text-break">{{ previous.note }}</p></div>
+  {% else %}
+    <p class="small text-muted">Your recommendation goes to the faculty advisor for their attendance decision.</p>
+    <form method="post">{% csrf_token %}
+      {{ form.non_field_errors }}{{ form.version }}{{ form.version.errors }}
+      {% for field in form.visible_fields %}{% include 'partials/field.html' with field=field %}{% endfor %}
+      <button class="btn btn-gold">Share review</button>
+    </form>
+  {% endif %}
+</div></section>
+{% endblock %}

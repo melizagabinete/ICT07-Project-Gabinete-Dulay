@@ -1,0 +1,10 @@
+<dl class="row row-cols-1 row-cols-sm-2 g-2 my-2 small">
+  <div class="col">
+    <dt>Original time</dt>
+    <dd class="mb-0">{{ item.original_in|date:"M j, g:i A" }} → {% if item.original_out %}{{ item.original_out|date:"M j, g:i A" }}{% else %}No clock-out{% endif %}</dd>
+  </div>
+  <div class="col">
+    <dt>{% if item.status == 'approved' %}Corrected time{% else %}Requested time{% endif %}</dt>
+    <dd class="mb-0">{{ item.proposed_in|date:"M j, g:i A" }} → {{ item.proposed_out|date:"M j, g:i A" }}</dd>
+  </div>
+</dl>

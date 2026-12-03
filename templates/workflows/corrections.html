@@ -1,0 +1,32 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Attendance corrections – OJT Manager{% endblock %}
+{% block workflow %}
+{% if advisor_view %}
+  <div class="nav nav-pills workspace-tabs mb-3">
+    <a class="nav-link {% if not show_history %}active{% endif %}" href="{% url 'advisor_corrections' %}">Pending requests</a>
+    <a class="nav-link {% if show_history %}active{% endif %}" href="{% url 'advisor_corrections' %}?history=1">Decision history</a>
+  </div>
+{% endif %}
+<div class="vstack gap-3">
+  {% for row in rows %}
+    <article class="card"><div class="card-body">
+      <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+          <h2 class="h6 mb-2">{% if advisor_view %}{{ row.log.placement.student.display_name }} · {% endif %}{{ row.log.log_date|date:"M j, Y" }}</h2>
+          <p class="small text-muted mb-0">Requested {{ row.created_at|date:"M j, Y, g:i A" }}</p>
+        </div>
+        <span class="badge text-bg-light border">{{ row.get_status_display }}</span>
+      </div>
+      {% include 'workflows/times.html' with item=row %}
+      <p class="mb-2 text-break">{{ row.reason }}</p>
+      {% if row.decided_at %}
+        <p class="small text-muted mb-0">Reviewed {{ row.decided_at|date:"M j, Y, g:i A" }}{% if row.decided_by %} by {{ row.decided_by.display_name }}{% endif %}</p>
+        {% if row.decision_note %}<p class="small text-break mb-0">{{ row.decision_note }}</p>{% endif %}
+      {% endif %}
+      {% if advisor_view and row.status == 'pending' %}<a class="btn btn-sm btn-gold mt-2" href="{% url 'decide_correction' row.pk %}">Review correction</a>{% endif %}
+    </div></article>
+  {% empty %}
+    <div class="card"><p class="card-body mb-0 text-muted">No correction requests to show.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

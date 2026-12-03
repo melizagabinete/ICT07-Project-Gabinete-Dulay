@@ -1,0 +1,42 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Manage placement – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">{{ placement.student.display_name }} · {{ placement.company.name }}</p>{% endblock %}
+{% block header_actions %}<a class="btn btn-sm" href="{% url 'coordinator_dashboard' %}">All placements</a>{% endblock %}
+{% block workflow %}
+<div class="row g-3">
+  <div class="col-lg-6"><section class="card h-100"><div class="card-body">
+    <h2 class="h5">Placement approval</h2>
+    <p>Faculty advisor: {{ placement.advisor.display_name }}</p>
+    {% if placement.is_approved %}
+      <p><strong>{{ placement.required_hours }} approved hours required</strong><br>{{ placement.start_date|date:"M j, Y" }} – {{ placement.end_date|date:"M j, Y" }}</p>
+      {% if placement.approved_at %}<p class="small text-muted mb-0">Approved {{ placement.approved_at|date:"M j, Y" }}{% if placement.approved_by %} by {{ placement.approved_by.display_name }}{% endif %}</p>{% endif %}
+    {% else %}
+      <form method="post">{% csrf_token %}{{ approval.non_field_errors }}
+        {% for field in approval %}{% include 'partials/field.html' with field=field %}{% endfor %}
+        <button class="btn btn-gold" name="action" value="approve">Approve placement</button>
+      </form>
+    {% endif %}
+  </div></section></div>
+  <div class="col-lg-6"><section class="card h-100"><div class="card-body">
+    <h2 class="h5">Company supervisor</h2>
+    {% if placement.supervisor %}
+      <p>{{ placement.supervisor.display_name }} · {{ placement.supervisor.email }}</p>
+      <form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="remove">Remove supervisor access</button></form>
+    {% elif placement.is_approved %}
+      <p class="text-muted">Create a one-time link for this placement. It expires after seven days.</p>
+      {% if invite_url %}
+        <label class="form-label" for="invite-url">Invitation link</label>
+        <input class="form-control mb-3" id="invite-url" value="{{ invite_url }}" readonly>
+        <p class="small text-muted">Copy and share this link privately with the invited supervisor.</p>
+      {% endif %}
+      <form method="post">{% csrf_token %}{{ invite.non_field_errors }}
+        {% include 'partials/field.html' with field=invite.email %}
+        <button class="btn btn-gold" name="action" value="invite">{% if has_invite %}Replace invitation{% else %}Create invitation{% endif %}</button>
+        {% if has_invite %}<button class="btn btn-outline-danger" name="action" value="revoke" formnovalidate>Revoke link</button>{% endif %}
+      </form>
+    {% else %}
+      <p class="text-muted mb-0">Approve the placement to invite a supervisor.</p>
+    {% endif %}
+  </div></section></div>
+</div>
+{% endblock %}

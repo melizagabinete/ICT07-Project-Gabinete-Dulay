@@ -1,0 +1,30 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Supervisor workspace – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">{% if placement %}{{ placement.student.display_name }} · {{ placement.company.name }}{% else %}Review submitted work for your assigned trainees.{% endif %}</p>{% endblock %}
+{% block header_actions %}{% if placement %}<a class="btn btn-sm" href="{% url 'supervisor_dashboard' %}">All assigned trainees</a>{% endif %}{% endblock %}
+{% block workflow %}
+<div class="vstack gap-3">
+{% if placement %}
+  {% for log in logs %}
+    <article class="card"><div class="card-body">
+      <h2 class="h6">{{ log.log_date|date:"M j, Y" }} · {{ log.hours }} h</h2>
+      <p class="task-cell">{{ log.tasks }}</p>
+      {% for review in log.supervisor_reviews.all %}
+        {% if review.supervisor_id == user.pk %}
+          <p class="small text-muted mb-2 text-break">{{ review.get_recommendation_display }} · {{ review.note }}</p>
+        {% endif %}
+      {% endfor %}
+      <a class="btn btn-sm btn-outline-gold" href="{% url 'supervisor_review' log.pk %}">Review task log</a>
+    </div></article>
+  {% empty %}<p class="text-muted">No completed logs yet.</p>{% endfor %}
+{% else %}
+  {% for row in placements %}
+    <article class="card"><div class="card-body">
+      <h2 class="h5">{{ row.student.display_name }}</h2>
+      <p>{{ row.company.name }}</p>
+      <a class="btn btn-sm btn-outline-gold" href="{% url 'supervisor_placement' row.pk %}">View attendance logs</a>
+    </div></article>
+  {% empty %}<p class="text-muted">You have no assigned trainees. Contact your school coordinator.</p>{% endfor %}
+{% endif %}
+</div>
+{% endblock %}

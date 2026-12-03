@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import advisor, public, reports, student
+from .views import advisor, public, reports, student, workflows
 
 urlpatterns = [
     # ---- public pages
@@ -33,6 +33,19 @@ urlpatterns = [
     path("api/advisor/milestones/", advisor.api_milestones, name="api_advisor_milestones"),
     path("api/advisor/milestones/<int:pk>/", advisor.api_milestone_delete, name="api_advisor_milestone_delete"),
     path("api/advisor/chart/", advisor.api_chart, name="api_advisor_chart"),
+
+    path("student/corrections/", workflows.student_corrections, name="student_corrections"),
+    path("student/corrections/<int:pk>/", workflows.request_correction, name="request_correction"),
+    path("student/reminders/", workflows.student_alerts, name="student_alerts"),
+    path("advisor/corrections/", workflows.advisor_corrections, name="advisor_corrections"),
+    path("advisor/corrections/<int:pk>/", workflows.decide_correction, name="decide_correction"),
+    path("advisor/alerts/", workflows.advisor_alerts, name="advisor_alerts"),
+    path("coordinator/", workflows.coordinator_dashboard, name="coordinator_dashboard"),
+    path("coordinator/placements/<int:pk>/", workflows.coordinator_placement, name="coordinator_placement"),
+    path("accept-supervisor-invite/<slug:token>/", workflows.accept_supervisor_invite, name="accept_supervisor_invite"),
+    path("supervisor/", workflows.supervisor_dashboard, name="supervisor_dashboard"),
+    path("supervisor/placements/<int:pk>/", workflows.supervisor_placement, name="supervisor_placement"),
+    path("supervisor/logs/<int:pk>/review/", workflows.supervisor_review, name="supervisor_review"),
 
     # ---- reporting engine (extra credit)
     path("reports/advisor/students.csv", reports.advisor_students_csv, name="report_advisor_csv"),

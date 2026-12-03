@@ -12,7 +12,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from app.models import Company, DailyLog, Milestone, Placement, Submission, User
+from app.models import AttendanceCorrection, Company, DailyLog, Milestone, Placement, Submission, SupervisorReview, User
 
 ADVISOR_PASSWORD = "Advisor@12345"
 STUDENT_PASSWORD = "Student@12345"
@@ -63,6 +63,8 @@ class Command(BaseCommand):
         legacy_names = LEGACY_ADVISOR_USERNAMES
         if opts["reset"]:
             # Also remove the previous sample advisor accounts when upgrading an older demo DB.
+            AttendanceCorrection.objects.filter(log__placement__student__username__in=student_names).delete()
+            SupervisorReview.objects.filter(log__placement__student__username__in=student_names).delete()
             Placement.objects.filter(student__username__in=student_names).delete()
             Milestone.objects.filter(advisor__username__in=advisor_names + legacy_names).delete()
             User.objects.filter(username__in=all_demo_names + legacy_names).delete()
@@ -90,7 +92,7 @@ class Command(BaseCommand):
             user = User.objects.create_user(uname, email, STUDENT_PASSWORD, first_name=first, last_name=last, role=User.Role.STUDENT)
             comp, _ = Company.objects.get_or_create(name=company, defaults={"industry": "Information Technology"})
             placement = Placement.objects.create(student=user, advisor=advisors[adv_i], company=comp,
-                                                 required_hours=480, start_date=start, end_date=end)
+                                                 required_hours=480, start_date=start, end_date=end, is_approved=True)
             self._logs(placement, advisors[adv_i], rng, today, start, attend, idle)
             self._submissions(placement, advisors[adv_i], milestones[advisors[adv_i].pk], rng, idx)
 

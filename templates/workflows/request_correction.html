@@ -1,0 +1,21 @@
+{% extends 'workflows/base.html' %}
+{% block title %}Request a correction – OJT Manager{% endblock %}
+{% block header_detail %}<p class="workspace-description">Attendance for {{ log.log_date|date:"F j, Y" }}</p>{% endblock %}
+{% block header_actions %}<a class="btn btn-sm" href="{% url 'student_corrections' %}">My corrections</a>{% endblock %}
+{% block workflow %}
+<section class="card"><div class="card-body">
+  <p>Recorded clock-in: <strong>{{ log.clock_in|date:"M j, g:i A" }}</strong><br>
+  Recorded clock-out: <strong>{% if log.clock_out %}{{ log.clock_out|date:"M j, g:i A" }}{% else %}Missing{% endif %}</strong></p>
+  {% if pending %}
+    <p class="alert alert-info mb-0">Your advisor already has a pending correction for this log.</p>
+  {% else %}
+    <p class="small text-muted">Enter times in Philippine time. Your advisor will review the requested changes.</p>
+    <form method="post">{% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.version }}{{ form.version.errors }}
+      {% for field in form.visible_fields %}{% include 'partials/field.html' with field=field %}{% endfor %}
+      <button class="btn btn-gold" type="submit">Send correction request</button>
+    </form>
+  {% endif %}
+</div></section>
+{% endblock %}

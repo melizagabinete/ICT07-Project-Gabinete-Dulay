@@ -10,7 +10,12 @@ from ..utils import is_api_request
 
 
 def _home_for(user):
-    return "advisor_dashboard" if user.role == User.Role.ADVISOR else "student_dashboard"
+    if user.is_superuser or user.role == User.Role.COORDINATOR:
+        return "coordinator_dashboard"
+    return {
+        User.Role.ADVISOR: "advisor_dashboard",
+        User.Role.SUPERVISOR: "supervisor_dashboard",
+    }.get(user.role, "student_dashboard")
 
 
 def landing(request):

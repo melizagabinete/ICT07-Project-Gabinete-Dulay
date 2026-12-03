@@ -29,7 +29,7 @@ class LoginForm(AuthenticationForm):
 
 
 class SignupForm(forms.Form):
-    role = forms.ChoiceField(choices=User.Role.choices, initial=User.Role.STUDENT, widget=forms.RadioSelect)
+    role = forms.ChoiceField(choices=[(role.value, role.label) for role in (User.Role.STUDENT, User.Role.ADVISOR)], initial=User.Role.STUDENT, widget=forms.RadioSelect)
     first_name = forms.CharField(max_length=60)
     last_name = forms.CharField(max_length=60)
     username = forms.CharField(
@@ -50,9 +50,10 @@ class SignupForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = User.objects.filter(role=User.Role.ADVISOR, is_active=True).order_by("last_name", "first_name")
-        self.fields["advisor"].queryset = qs
-        self.fields["advisor"].label_from_instance = lambda u: u.display_name
+        if "advisor" in self.fields:
+            advisors = User.objects.filter(role=User.Role.ADVISOR, is_active=True).order_by("last_name", "first_name")
+            self.fields["advisor"].queryset = advisors
+            self.fields["advisor"].label_from_instance = lambda advisor: advisor.display_name
         _style(self)
 
     def clean_username(self):

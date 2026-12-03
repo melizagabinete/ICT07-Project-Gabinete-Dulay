@@ -1,24 +1,31 @@
+from datetime import timedelta
+
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from ..forms import ClockOutForm, SubmissionForm
 from ..http import fail, form_fail, json_body, ok
-from ..models import DailyLog, Milestone, Submission
+from ..models import AttendanceCorrection, DailyLog, Milestone, Submission, SupervisorReview
 from ..services import (daily_hours_series, get_placement, serialize_log, serialize_submission, student_progress)
 from django.conf import settings
 
 
 def dashboard(request):
-    return render(request, "student/dashboard.html", {"placement": get_placement(request.user)})
+    placement = get_placement(request.user)
+    return render(request, "student/dashboard.html", {
+        "placement": placement,
+        "placement_pending": not placement and hasattr(request.user, "placement"),
+    })
 
 
 def _placement_or_409(request):
     placement = get_placement(request.user)
     if not placement:
-        return None, fail("Your account has no OJT placement yet. Contact your advisor.", 409)
+        return None, fail("An approved placement is required. Contact your school coordinator.", 409)
     return placement, None
 
 
@@ -77,10 +84,14 @@ def api_clock_out(request):
     now = timezone.now()
     if now <= log.clock_in:
         return fail("Clock-out must be after clock-in.", 409)
-    log.clock_out = now
-    log.tasks = form.cleaned_data["tasks"]
-    log.status = DailyLog.Status.PENDING
-    log.save(update_fields=["clock_out", "tasks", "status", "updated_at"])
+    if now - log.clock_in > timedelta(hours=24):
+        return fail("This clock-in is more than 24 hours old. Request a time correction for the actual hours worked.", 409)
+    updated = placement.logs.filter(pk=log.pk, clock_out__isnull=True, updated_at=log.updated_at).update(
+        clock_out=now, tasks=form.cleaned_data["tasks"], status=DailyLog.Status.PENDING, updated_at=now,
+    )
+    if not updated:
+        return fail("This log changed. Refresh your attendance before trying again.", 409)
+    log.refresh_from_db()
     return ok(log=serialize_log(log))
 
 
@@ -89,7 +100,10 @@ def api_logs(request):
     placement, err = _placement_or_409(request)
     if err:
         return err
-    qs = placement.logs.all()
+    qs = placement.logs.annotate(
+        has_correction=Exists(AttendanceCorrection.objects.filter(log_id=OuterRef("pk"))),
+        has_supervisor_review=Exists(SupervisorReview.objects.filter(log_id=OuterRef("pk"))),
+    )
     status = request.GET.get("status", "")
     if status in DailyLog.Status.values:
         qs = qs.filter(status=status)
@@ -111,8 +125,14 @@ def api_log_detail(request, pk):
     log = get_object_or_404(DailyLog, pk=pk, placement=placement)      # scoped: no access to other students' rows
     if log.status == DailyLog.Status.APPROVED:
         return fail("Approved logs are locked and cannot be changed.", 409)
+    current_log = placement.logs.filter(pk=pk, status=log.status, updated_at=log.updated_at)
     if request.method == "DELETE":
-        log.delete()
+        try:
+            deleted, _ = current_log.delete()
+        except ProtectedError:
+            return fail("Logs with a correction request or supervisor review are kept for attendance history.", 409)
+        if not deleted:
+            return fail("This log changed. Refresh your daily logs and try again.", 409)
         return ok(deleted=pk)
     body = json_body(request)
     if body is None:
@@ -122,10 +142,16 @@ def api_log_detail(request, pk):
     form = ClockOutForm(body)
     if not form.is_valid():
         return form_fail(form)
-    log.tasks = form.cleaned_data["tasks"]
-    log.status = DailyLog.Status.PENDING          # an edited/rejected log goes back into the review queue
-    log.reviewed_by, log.reviewed_at, log.remarks = None, None, ""
-    log.save()
+    tasks = form.cleaned_data["tasks"]
+    if log.status == DailyLog.Status.REJECTED and tasks == log.tasks.strip():
+        return fail("Revise your task description before resubmitting this log.", 400)
+    updated = current_log.update(
+        tasks=tasks, status=DailyLog.Status.PENDING,
+        reviewed_by=None, reviewed_at=None, remarks="", updated_at=timezone.now(),
+    )
+    if not updated:
+        return fail("This log changed. Refresh your daily logs and try again.", 409)
+    log.refresh_from_db()
     return ok(log=serialize_log(log))
 
 
@@ -136,12 +162,15 @@ def api_milestones(request):
         return err
     subs = {s.milestone_id: s for s in placement.submissions.all()}
     items = []
+    today = timezone.localdate()
+    reminder_end = min(placement.end_date, today + timedelta(days=3))
     for m in Milestone.objects.filter(advisor=placement.advisor):
         sub = subs.get(m.pk)
         items.append({
             "id": m.pk, "title": m.title, "description": m.description, "week": m.week_number,
             "due_date": m.due_date.isoformat(), "max_score": m.max_score,
-            "overdue": sub is None and m.due_date < timezone.localdate(),
+            "overdue": sub is None and m.due_date < today,
+            "reminder": sub is None and placement.start_date <= m.due_date <= reminder_end,
             "submission": serialize_submission(sub, m) if sub else None,
         })
     return ok(milestones=items, max_upload_mb=settings.MAX_UPLOAD_SIZE_MB)

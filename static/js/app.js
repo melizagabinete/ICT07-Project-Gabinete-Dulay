@@ -77,6 +77,29 @@
   const RISK_BADGE = { high: 'text-bg-danger', medium: 'text-bg-warning', low: 'text-bg-success', completed: 'text-bg-primary' };
   const badge = (map, key, label) => h('span', { class: `badge ${map[key] || 'text-bg-secondary'}` }, label || key);
 
+  function retryable(id, load, title) {
+    const status = document.getElementById(id);
+    let request = 0;
+    return async function refresh() {
+      const version = ++request;
+      try {
+        await load(() => version === request);
+        if (version === request) status.replaceChildren();
+        return version === request;
+      } catch (error) {
+        if (version !== request) return false;
+        const retry = h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger' }, 'Retry');
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          await refresh();
+        });
+        status.replaceChildren(h('div', { class: 'alert alert-danger d-flex flex-wrap align-items-center gap-2', role: 'alert' },
+          h('div', { class: 'flex-grow-1' }, h('strong', {}, title), h('div', { class: 'small' }, error.message)), retry));
+        return false;
+      }
+    };
+  }
+
   /** Runs `work`, disabling `btn` meanwhile; surfaces errors as toasts. */
   async function busy(btn, work) {
     if (btn) btn.disabled = true;
@@ -91,5 +114,5 @@
     return form.checkValidity();
   }
 
-  window.OJT = { api, h, toast, debounce, fmtDate, fmtTime, fmtDateTime, badge, busy, validateForm, STATUS_BADGE, RISK_BADGE };
+  window.OJT = { api, h, toast, debounce, fmtDate, fmtTime, fmtDateTime, badge, busy, retryable, validateForm, STATUS_BADGE, RISK_BADGE };
 })();

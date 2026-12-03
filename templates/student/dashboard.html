@@ -2,50 +2,33 @@
 {% load static %}
 {% block title %}My OJT - OJT Manager{% endblock %}
 {% block content %}
-<div class="container-xl py-4" id="student-app">
-  {% if not placement %}
+<div class="container-xl workspace py-4" id="student-app">
+  {% if placement_pending %}
+    <div class="workspace-header mb-4"><div><h1 class="workspace-title">Placement awaiting approval</h1><p class="workspace-description">Your school coordinator will verify your placement dates and required hours before attendance opens.</p></div></div>
+  {% elif not placement %}
     <div class="alert alert-warning">Your account has no OJT placement yet. Please contact your advisor or administrator.</div>
   {% else %}
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div class="workspace-header mb-4">
     <div>
-      <h1 class="h3 mb-1">Hello, {{ user.first_name|default:user.username }}</h1>
-      <p class="text-muted mb-0">
-        <i class="bi bi-building me-1"></i>{{ placement.company.name }}
-        <span class="mx-2">&middot;</span><i class="bi bi-person-badge me-1"></i>{{ placement.advisor.display_name }}
-        <span class="mx-2">&middot;</span>{{ placement.start_date|date:"M d, Y" }} &ndash; {{ placement.end_date|date:"M d, Y" }}
-      </p>
+      <h1 class="workspace-title">Hello, {{ user.first_name|default:user.username }}</h1>
+      <ul class="placement-details">
+        <li><i class="bi bi-building" aria-hidden="true"></i>{{ placement.company.name }}</li>
+        <li><i class="bi bi-person-badge" aria-hidden="true"></i>{{ placement.advisor.display_name }}</li>
+        <li><i class="bi bi-calendar3" aria-hidden="true"></i>{{ placement.start_date|date:"M d, Y" }} &ndash; {{ placement.end_date|date:"M d, Y" }}</li>
+      </ul>
     </div>
-    <div class="btn-group">
+    <div class="workspace-exports">
+      <a class="btn btn-sm" href="{% url 'student_corrections' %}"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>Corrections</a>
+      <a class="btn btn-sm" href="{% url 'student_alerts' %}"><i class="bi bi-bell me-1" aria-hidden="true"></i>Reminders <span class="badge text-bg-warning" id="student-reminder-count" hidden></span></a>
       <a class="btn btn-outline-secondary btn-sm" href="{% url 'report_student_csv' %}"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
       <a class="btn btn-outline-secondary btn-sm" href="{% url 'report_student_pdf' %}"><i class="bi bi-file-earmark-pdf me-1"></i>Time record PDF</a>
     </div>
   </div>
 
-  <!-- progress -->
-  <div class="card mb-4"><div class="card-body">
-    <div class="d-flex justify-content-between align-items-end mb-2">
-      <div><span class="display-6 fw-bold" id="pct-text">0%</span> <span class="text-muted">complete (approved hours)</span></div>
-      <span id="risk-badge" class="badge text-bg-secondary">-</span>
-    </div>
-    <div class="progress stacked-progress" role="progressbar" aria-label="OJT completion">
-      <div class="progress-bar bg-green" id="bar-approved" style="width:0%"></div>
-      <div class="progress-bar bg-warning" id="bar-pending" style="width:0%"></div>
-    </div>
-    <div class="small text-muted mt-2"><span class="legend-dot bg-green"></span>Approved &nbsp; <span class="legend-dot bg-warning"></span>Pending review</div>
-  </div></div>
-
-  <!-- stats -->
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Approved hours</div><div class="stat-value" id="st-approved">0</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Pending review</div><div class="stat-value" id="st-pending">0</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Hours remaining</div><div class="stat-value" id="st-remaining">0</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Days left</div><div class="stat-value" id="st-days">0</div></div></div></div>
-  </div>
-
-  <div class="row g-4 mb-4">
-    <!-- clock -->
-    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
-      <h2 class="h5"><i class="bi bi-stopwatch me-2 text-green"></i>Today</h2>
+  <div class="student-priorities mb-4">
+  <section class="card attendance-card" aria-labelledby="attendance-title"><div class="card-body">
+      <h2 class="panel-title" id="attendance-title"><span class="panel-icon"><i class="bi bi-stopwatch" aria-hidden="true"></i></span>Today’s attendance</h2>
+      <div id="attendance-error"><p class="text-muted mb-0" role="status">Loading attendance…</p></div>
       <div id="clock-warning" class="alert alert-warning py-2 small d-none"></div>
       <div id="clock-idle" class="d-none">
         <p class="text-muted">You have not clocked in yet today.</p>
@@ -59,24 +42,57 @@
           <div class="invalid-feedback">Please describe your tasks (at least 10 characters).</div>
           <button class="btn btn-danger w-100 mt-3" type="submit"><i class="bi bi-stop-circle me-2"></i>Clock out &amp; submit log</button>
         </form>
+        <a class="btn btn-link px-0 mt-2" id="open-log-correction">Request a time correction</a>
       </div>
       <div id="clock-done" class="d-none text-center py-3">
         <i class="bi bi-check-circle-fill text-success fs-1"></i>
         <p class="mb-0 mt-2" id="done-text"></p>
       </div>
-    </div></div></div>
+    </div></section>
 
-    <!-- chart -->
-    <div class="col-lg-7"><div class="card h-100"><div class="card-body">
-      <h2 class="h5"><i class="bi bi-bar-chart-line me-2 text-green"></i>Hours - last 14 days</h2>
-      <div class="chart-wrap"><canvas id="hours-chart" aria-label="Hours per day chart" role="img"></canvas></div>
-    </div></div></div>
+  <section class="card" aria-labelledby="attention-title">
+    <div class="card-body">
+      <h2 class="panel-title" id="attention-title"><span class="panel-icon attention-icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>Needs attention</h2>
+      <div id="attention-error"></div>
+      <ul class="list-group list-group-flush" id="attention-logs"></ul>
+      <ul class="list-group list-group-flush" id="attention-reports"></ul>
+      <p class="text-muted mb-0" id="attention-empty" role="status">Checking for rejected logs and weekly reports…</p>
+    </div>
+  </section>
   </div>
 
+  <!-- progress -->
+  <div class="card mb-4"><div class="card-body">
+    <h2 class="h6 fw-semibold mb-2">Placement progress</h2>
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-end mb-2">
+      <div><span class="display-6 fw-bold" id="pct-text">0%</span> <span class="text-muted">complete (approved hours)</span></div>
+      <span id="risk-badge" class="badge text-bg-secondary">-</span>
+    </div>
+    <div class="progress stacked-progress" role="progressbar" aria-label="OJT completion" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar bg-green" id="bar-approved" style="width:0%"></div>
+      <div class="progress-bar bg-warning" id="bar-pending" style="width:0%"></div>
+    </div>
+    <div class="small text-muted mt-2"><span class="legend-dot bg-green"></span>Approved &nbsp; <span class="legend-dot bg-warning"></span>Pending review</div>
+  </div></div>
+
+  <!-- stats -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-check2-circle metric-icon" aria-hidden="true"></i><div class="stat-label">Approved hours</div><div class="stat-value" id="st-approved">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-hourglass-split metric-icon" aria-hidden="true"></i><div class="stat-label">Pending review</div><div class="stat-value" id="st-pending">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-clock-history metric-icon" aria-hidden="true"></i><div class="stat-label">Hours remaining</div><div class="stat-value" id="st-remaining">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-calendar3 metric-icon" aria-hidden="true"></i><div class="stat-label">Days left</div><div class="stat-value" id="st-days">—</div></div></div></div>
+  </div>
+
+  <div class="card mb-4"><div class="card-body">
+      <h2 class="h5"><i class="bi bi-bar-chart-line me-2 text-green"></i>Hours in the last 14 days</h2>
+      <div id="student-chart-error"></div>
+      <div class="chart-wrap"><canvas id="hours-chart" aria-label="Hours per day chart" role="img"></canvas></div>
+    </div></div>
+
   <!-- tabs -->
-  <ul class="nav nav-pills mb-3" role="tablist">
-    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button">Daily logs</button></li>
-    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">Weekly reports</button></li>
+  <ul class="nav nav-pills workspace-tabs mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button"><i class="bi bi-journal-text" aria-hidden="true"></i>Daily logs</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Weekly reports</button></li>
   </ul>
   <div class="tab-content">
     <div class="tab-pane fade show active" id="tab-logs">
@@ -86,27 +102,32 @@
             <option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
           <div class="col-sm-8"><input class="form-control" id="f-search" type="search" placeholder="Search tasks or remarks..." aria-label="Search logs" maxlength="100"></div>
         </div>
-        <div class="table-responsive">
+        <div id="student-logs-error"><p class="text-muted mb-0" role="status">Loading logs…</p></div>
+        <div class="table-responsive responsive-list">
           <table class="table align-middle table-hover mb-0">
             <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Tasks</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
-            <tbody id="logs-body"><tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+            <tbody id="logs-body"></tbody>
           </table>
         </div>
       </div></div>
     </div>
     <div class="tab-pane fade" id="tab-reports">
-      <div class="row g-3" id="milestones"><div class="col-12 text-muted">Loading...</div></div>
+      <div id="student-reports-error"><p class="text-muted mb-0" role="status">Loading reports…</p></div>
+      <div class="row g-3" id="milestones"></div>
     </div>
   </div>
   {% endif %}
 </div>
 
 <!-- edit modal -->
-<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+<div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="edit-title" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
   <form id="edit-form" novalidate class="needs-validation">
-    <div class="modal-header"><h5 class="modal-title">Edit tasks</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-header"><h2 class="modal-title h5" id="edit-title">Edit task log</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <div class="modal-body">
-      <p class="small text-muted">Editing sends the log back to your advisor for review.</p>
+      <p class="small text-muted">Saving sends this log to your advisor for review.</p>
+      <p class="alert alert-warning py-2" id="edit-remarks" hidden></p>
+      <div class="text-danger small mb-2" role="alert" id="edit-error" hidden></div>
+      <label class="form-label" for="edit-tasks">Tasks completed</label>
       <textarea class="form-control" id="edit-tasks" rows="5" minlength="10" maxlength="2000" required></textarea>
       <div class="invalid-feedback">Please describe your tasks (at least 10 characters).</div>
     </div>
@@ -121,6 +142,6 @@
 </div></div></div>
 {% endblock %}
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{% static 'vendor/chart.js/chart.umd.min.js' %}"></script>
 <script src="{% static 'js/student.js' %}"></script>
 {% endblock %}

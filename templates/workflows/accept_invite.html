@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Supervisor invitation – OJT Manager{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <section class="auth-card auth-card-wide card mx-auto"><div class="card-body">
+    <h1 class="h4">Company supervisor invitation</h1>
+    <p>{{ invitation.placement.company.name }} invited {{ invitation.email }} to review a trainee’s work.</p>
+    {% if account or form %}
+      <form method="post">{% csrf_token %}
+        {% if form %}
+          {{ form.non_field_errors }}
+          {% for field in form %}{% include 'partials/field.html' with field=field %}{% endfor %}
+        {% endif %}
+        <button class="btn btn-gold">Accept invitation</button>
+      </form>
+    {% else %}
+      <a class="btn btn-gold" href="{% url 'login' %}?next={{ next_path|urlencode }}">Log in to accept</a>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}
