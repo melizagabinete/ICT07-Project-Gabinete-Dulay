@@ -7,43 +7,70 @@
 1. Automated PDF / CSV reporting engine (ReportLab) - `backend/app/reports.py`
 2. API rate limiting & audit-logging middleware - `backend/app/middleware.py`, `AuditLog` table (viewable in `/admin/`)
 
-## Quick start
-Use Python 3.10 or newer for Django 5.2 LTS.
+## Run locally with SQLite
 
-```bash
-python -m venv venv 
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env                                 # then edit SECRET_KEY, ADVISOR_INVITE_CODE, DB settings
+Use Python 3.10 or newer. From the repository root in PowerShell:
 
-cd backend
-python manage.py migrate                             # applies the committed initial migration
-python manage.py seed_demo                            # demo advisors, students, logs, milestones
-python manage.py runserver
+```powershell
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+.\venv\Scripts\python.exe backend/manage.py migrate
+.\venv\Scripts\python.exe backend/manage.py seed_demo
+.\venv\Scripts\python.exe backend/manage.py runserver
 ```
-Open http://127.0.0.1:8000/ (keep `DEBUG=True` and `SECURE_COOKIES=False` for local HTTP development).
 
-Run the tests: `python manage.py test app`
-Create an admin: `python manage.py createsuperuser` (the admin site is at `/admin/`, where the audit log can be inspected).
+Use `DB_ENGINE=sqlite`, `DEBUG=True`, and `SECURE_COOKIES=False` for the local HTTP demo. Set your own `SECRET_KEY` and set `ADVISOR_INVITE_CODE` if advisors need to self-register.
 
-### Demo credentials (created by `seed_demo`)
+Open [the local app](http://127.0.0.1:8000/). The migration command applies all pending migrations. Run `python backend/manage.py test app` with the virtual environment active to run the test suite.
+
+### Local demo accounts
+
+`seed_demo` creates the following accounts and sample attendance, milestones, and reports.
+
 | Role | Username | Password |
-|---|---|---|
-| Advisor (1st) | `meliza.gabinete` — Meliza Gabinete | `Advisor@12345` |
-| Advisor (2nd) | `ej.faye.dulay` — Ej Faye Dulay | `Advisor@12345` |
-| Student | `maria`, `juan`, `ana`, `carlo` (advisor Meliza Gabinete) | `Student@12345` |
-| Student | `liza`, `paolo` (advisor Ej Faye Dulay) | `Student@12345` |
+| --- | --- | --- |
+| Faculty advisor | `meliza.gabinete` | `Advisor@12345` |
+| Faculty advisor | `ej.faye.dulay` | `Advisor@12345` |
+| Student assigned to Meliza | `maria`, `juan`, `ana`, `carlo` | `Student@12345` |
+| Student assigned to Ej Faye | `liza`, `paolo` | `Student@12345` |
 | Coordinator | `Rizal` | `Coordinator@12345` |
-| Company Supervisor | `lara` | `CompanySupervisor@12345` |
+| Companu Supervisor | `lara` | `CompanySupervisor@12345` |
 
-Demo students cover low, medium and high risk so the filters and charts have something to show. `python manage.py seed_demo --reset` rebuilds them.
-New advisors can self-register with the `ADVISOR_INVITE_CODE` from your `.env`.
+To demo placement approval, run `python backend/manage.py createsuperuser` and open [the coordinator dashboard](http://127.0.0.1:8000/coordinator/). You can also create a separate user with the **School Coordinator** role in [Django Admin](http://127.0.0.1:8000/admin/). To demo supervisor access, generate a placement invitation from the coordinator dashboard and accept it with a test account.
 
-### PostgreSQL / MySQL
-Set `DB_ENGINE=postgres` (or `mysql`) and the `DB_*` values in `.env`, then `pip install psycopg2-binary` (or `mysqlclient`).
+Use `python backend/manage.py seed_demo --reset` only on a disposable demo database, because it deletes and recreates records for the demo accounts. Set up separate credentials for any online demo.
 
-Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js 4.4.3 are served from `static/vendor/`. Each directory includes its upstream license.
+## Hosted PostgreSQL on Neon
+
+The existing SQLite records were migrated to the OJT Manager Neon database and checked against the backup. For the existing Neon database, use the project's connection details and run `python backend/manage.py migrate --check` to confirm the database has the expected schema. Keep `seed_demo` and fixture imports for fresh demo databases.
+
+The PostgreSQL driver is included in `requirements.txt`. For local testing against Neon, use a private `.env` file with the following settings. For Vercel, set each value in the project's Environment Variables.
+
+```dotenv
+DB_ENGINE=postgres
+DB_HOST=your-neon-host.neon.tech
+DB_PORT=5432
+DB_NAME=your-database-name
+DB_USER=your-database-role
+DB_PASSWORD=your-database-password
+PGSSLMODE=require
+```
+
+Use the values from Neon's connection dialog. The app reads these individual variables. Preserve any additional TLS settings required by the provider, such as `PGCHANNELBINDING=require` if specified by Neon. Keep credentials, connection URLs, database backups, and PDF files out of the repository.
+
+For a MySQL installation, use `DB_ENGINE=mysql`, set the matching `DB_*` variables, and install the optional `mysqlclient` dependency. PostgreSQL is the hosted database verified for this project.
+
+## Deploy to Vercel
+
+The Neon database is ready for connection. The Vercel application and hosted PDF storage still need setup.
+
+1. Import the GitHub repository in Vercel. Use the repository root so the build can access `requirements.txt`, `templates/`, and `static/` alongside `backend/`. Verify that Vercel detects Django and finds `backend/manage.py`. With Django detected, Vercel collects static assets during the build. See the [Vercel Django guide](https://vercel.com/docs/frameworks/full-stack/django).
+2. Set the Neon variables above. For production, set `DEBUG=False`, generate a separate `SECRET_KEY`, and set `SECURE_COOKIES=True`. Use the actual deployment hostname in `ALLOWED_HOSTS` (for example, `your-project.vercel.app`) and its full HTTPS origin in `CSRF_TRUSTED_ORIGINS`.
+3. Configure Django with private, persistent file storage before using PDF upload or download on Vercel. Copy the existing PDFs into that storage using their stored relative paths, such as `submissions/<placement-id>/<file>.pdf`. Neon contains the submission records. The files are currently in the private local backup. Keep downloads behind the app's authorization check. See [Vercel file system support](https://vercel.com/docs/functions/runtimes#file-system-support).
+4. Test a preview deployment over HTTPS. Check login, student and advisor dashboards, and an authorized PDF upload and download before sharing the production URL. If PDFs pass through the Django function, use `MAX_UPLOAD_SIZE_MB=4` to leave room under Vercel's default 4.5 MB request limit. See the [Vercel payload limit](https://vercel.com/docs/errors/function_payload_too_large).
+
+Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js 4.4.3 are served from `static/vendor/`. Each library includes its upstream license.
 
 ## Placement and attendance workflows
 
@@ -62,7 +89,7 @@ templates/          HTML5 templates (Bootstrap 5)
 docs/               ERD.md, SRS.md, API.md
 .env.example        Environment template (no secrets)
 ```
-Uploaded PDFs are stored in `media/` (git-ignored, **not** web-accessible) and served only through `/files/submissions/<id>/`.
+Local PDF uploads are stored in the Git-ignored `media/` directory. The app serves them through the permission-checked `/files/submissions/<id>/` route.
 
 ## Security checklist (rubric mapping)
 | Control | Where |
@@ -81,6 +108,4 @@ Uploaded PDFs are stored in `media/` (git-ignored, **not** web-accessible) and s
 See [`docs/API.md`](docs/API.md). Database design: [`docs/ERD.md`](docs/ERD.md). Requirements: [`docs/SRS.md`](docs/SRS.md).
 
 ## Notes
-- Sample data is loaded with the Django management command `seed_demo`; it creates password-hashed demo accounts and date-relative placements/logs. Run it after `migrate`.
-- Bootstrap, Bootstrap Icons and Chart.js load from the jsDelivr CDN, so the first page load needs internet access.
 - Rate-limit counters use Django's local-memory cache. With several worker processes, switch `CACHES` to Redis/Memcached.
