@@ -1,0 +1,154 @@
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from ..forms import GradeForm, MilestoneForm, ReviewForm
+from ..http import fail, form_fail, json_body, ok
+from ..models import DailyLog, Milestone, Placement, Submission
+from ..services import advisor_student_rows, serialize_log, serialize_submission, student_progress
+
+
+def dashboard(request):
+    return render(request, "advisor/dashboard.html")
+
+
+@require_GET
+def api_summary(request):
+    rows = advisor_student_rows(request.user)
+    counts = {"high": 0, "medium": 0, "low": 0, "completed": 0}
+    for r in rows:
+        counts[r["risk"]] += 1
+    return ok(
+        total_students=len(rows),
+        risk=counts,
+        pending_logs=sum(r["pending_logs"] for r in rows),
+        ungraded=sum(r["ungraded_submissions"] for r in rows),
+        avg_progress=round(sum(r["percent"] for r in rows) / len(rows), 1) if rows else 0,
+    )
+
+
+@require_GET
+def api_students(request):
+    risk = request.GET.get("risk", "")
+    risk = risk if risk in ("high", "medium", "low", "completed") else None
+    return ok(students=advisor_student_rows(request.user, risk=risk, query=request.GET.get("q", "").strip()[:100]))
+
+
+def _own_placement(request, pk):
+    return get_object_or_404(Placement.objects.select_related("student", "company"), pk=pk, advisor=request.user)
+
+
+@require_GET
+def api_student_logs(request, pk):
+    placement = _own_placement(request, pk)
+    return ok(
+        student={"id": placement.pk, "name": placement.student.display_name, "company": placement.company.name},
+        summary=student_progress(placement),
+        logs=[serialize_log(l) for l in placement.logs.all()[:200]],
+    )
+
+
+@require_POST
+def api_review_log(request, pk):
+    log = get_object_or_404(DailyLog, pk=pk, placement__advisor=request.user)   # only your own advisees' logs
+    body = json_body(request)
+    if body is None:
+        return fail("Invalid JSON body.")
+    form = ReviewForm(body)
+    if not form.is_valid():
+        return form_fail(form)
+    if log.clock_out is None:
+        return fail("This log is still open (student has not clocked out).", 409)
+    approve = form.cleaned_data["action"] == "approve"
+    log.status = DailyLog.Status.APPROVED if approve else DailyLog.Status.REJECTED
+    log.remarks = form.cleaned_data["remarks"]
+    log.reviewed_by, log.reviewed_at = request.user, timezone.now()
+    log.save()
+    return ok(log=serialize_log(log), summary=student_progress(log.placement))
+
+
+@require_POST
+def api_approve_all(request, pk):
+    placement = _own_placement(request, pk)
+    count = placement.logs.filter(status=DailyLog.Status.PENDING, clock_out__isnull=False).update(
+        status=DailyLog.Status.APPROVED, reviewed_by=request.user, reviewed_at=timezone.now(), remarks=""
+    )
+    return ok(approved=count, summary=student_progress(placement))
+
+
+@require_GET
+def api_submissions(request):
+    qs = Submission.objects.filter(placement__advisor=request.user).select_related("placement__student", "milestone")
+    status = request.GET.get("status", "pending")
+    if status == "pending":
+        qs = qs.filter(score__isnull=True)
+    elif status == "graded":
+        qs = qs.filter(score__isnull=False)
+    q = request.GET.get("q", "").strip()[:100]
+    if q:
+        qs = qs.filter(Q(placement__student__first_name__icontains=q) | Q(placement__student__last_name__icontains=q)
+                       | Q(milestone__title__icontains=q))
+    items = []
+    for s in qs[:200]:
+        item = serialize_submission(s)
+        item.update(student=s.placement.student.display_name, milestone=s.milestone.title, week=s.milestone.week_number)
+        items.append(item)
+    return ok(submissions=items)
+
+
+@require_POST
+def api_grade(request, pk):
+    sub = get_object_or_404(Submission.objects.select_related("milestone"), pk=pk, placement__advisor=request.user)
+    body = json_body(request)
+    if body is None:
+        return fail("Invalid JSON body.")
+    form = GradeForm(body, max_score=sub.milestone.max_score)
+    if not form.is_valid():
+        return form_fail(form)
+    sub.score = form.cleaned_data["score"]
+    sub.feedback = form.cleaned_data["feedback"]
+    sub.graded_by, sub.graded_at = request.user, timezone.now()
+    sub.save()
+    return ok(submission=serialize_submission(sub))
+
+
+@require_http_methods(["GET", "POST"])
+def api_milestones(request):
+    if request.method == "GET":
+        items = [{"id": m.pk, "title": m.title, "description": m.description, "week": m.week_number,
+                  "due_date": m.due_date.isoformat(), "max_score": m.max_score,
+                  "submissions": m.submissions.count()}
+                 for m in Milestone.objects.filter(advisor=request.user)]
+        return ok(milestones=items)
+    body = json_body(request)
+    if body is None:
+        return fail("Invalid JSON body.")
+    form = MilestoneForm(body, advisor=request.user)
+    if not form.is_valid():
+        return form_fail(form)
+    m = form.save(commit=False)
+    m.advisor = request.user
+    m.save()
+    return ok(milestone={"id": m.pk, "title": m.title})
+
+
+@require_http_methods(["DELETE"])
+def api_milestone_delete(request, pk):
+    m = get_object_or_404(Milestone, pk=pk, advisor=request.user)
+    if m.submissions.exists():
+        return fail("This milestone already has submissions and cannot be deleted.", 409)
+    m.delete()
+    return ok(deleted=pk)
+
+
+@require_GET
+def api_chart(request):
+    rows = advisor_student_rows(request.user)
+    counts = {"high": 0, "medium": 0, "low": 0, "completed": 0}
+    for r in rows:
+        counts[r["risk"]] += 1
+    return ok(
+        risk=counts,
+        progress={"labels": [r["name"] for r in rows], "percent": [r["percent"] for r in rows]},
+    )

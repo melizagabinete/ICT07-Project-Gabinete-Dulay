@@ -1,0 +1,59 @@
+/* Custom styling layered over Bootstrap 5 */
+:root {
+  --green: #14532d;
+  --green-dark: #103f23;
+  --green-soft: #dcfce7;
+  --gold: #e2b64b;
+  --gold-dark: #d1a02e;
+  --ink: #0f172a;
+  --surface: #f1f5f9;
+  --radius: .85rem;
+}
+body { background: var(--surface); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.text-green { color: var(--green) !important; }
+.bg-green { background-color: var(--green) !important; }
+.btn-gold { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+.btn-gold:hover, .btn-gold:focus { background: var(--gold-dark); border-color: var(--gold-dark); color: var(--green-dark); }
+.btn-outline-gold { color: var(--green); border-color: var(--gold); }
+.btn-outline-gold:hover, .btn-check:checked + .btn-outline-gold { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+.app-nav { background: var(--green); }
+.app-nav .navbar-brand { color: #fff; }
+.app-nav .btn-outline-gold, .hero .btn-outline-gold { color: var(--gold); }
+.app-nav .btn-light { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+.app-nav .btn-light:hover, .app-nav .btn-light:focus { background: var(--gold-dark); border-color: var(--gold-dark); color: var(--green-dark); }
+
+.card { border: 0; border-radius: var(--radius); box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+.hero { background: linear-gradient(135deg, var(--green-dark), var(--green) 55%, #2f7b46); }
+.hero-card { background: #fff; border-radius: 1rem; }
+.feature { transition: transform .15s ease; }
+.feature:hover { transform: translateY(-3px); }
+.hero .btn-light, .hero .btn-gold { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+.hero .btn-light:hover, .hero .btn-light:focus, .hero .btn-gold:hover, .hero .btn-gold:focus { background: var(--gold-dark); border-color: var(--gold-dark); color: var(--green-dark); }
+
+.auth-card { max-width: 420px; }
+.auth-card-wide { max-width: 720px; }
+
+.stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
+.stat-value { font-size: 1.8rem; font-weight: 700; line-height: 1.2; }
+.stacked-progress { height: 18px; border-radius: 999px; background: #e2e8f0; }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+.timer { font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--green); }
+.chart-wrap { position: relative; height: 260px; }
+
+.table > :not(caption) > * > * { padding: .7rem .6rem; }
+.task-cell { max-width: 360px; white-space: pre-wrap; word-break: break-word; }
+.nav-pills .nav-link { color: var(--green); }
+.nav-pills .nav-link.active { background: var(--green); color: #fff; }
+
+.milestone-card.overdue { border-left: 4px solid #dc2626; }
+.milestone-card.graded { border-left: 4px solid var(--green); }
+.milestone-card.submitted { border-left: 4px solid #f59e0b; }
+
+/* mobile (375px): never allow horizontal page scroll */
+html, body { max-width: 100%; overflow-x: hidden; }
+@media (max-width: 575.98px) {
+  .stat-value { font-size: 1.4rem; }
+  .timer { font-size: 2.1rem; }
+  .display-6 { font-size: 1.8rem; }
+  .container-xl { padding-left: .85rem; padding-right: .85rem; }
+}

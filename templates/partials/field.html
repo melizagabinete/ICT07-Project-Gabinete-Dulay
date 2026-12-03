@@ -1,0 +1,6 @@
+<div class="{{ col|default:'mb-3' }}">
+  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field }}
+  {% for error in field.errors %}<div class="server-error small text-danger mt-1">{{ error }}</div>{% endfor %}
+  <div class="invalid-feedback">Please check this field.</div>
+</div>

@@ -1,0 +1,6 @@
+Django>=4.2,<5.1
+python-dotenv>=1.0
+reportlab>=4.0
+# Only needed when DB_ENGINE=postgres / mysql:
+# psycopg2-binary>=2.9
+# mysqlclient>=2.2

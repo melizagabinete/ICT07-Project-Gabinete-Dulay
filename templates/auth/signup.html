@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Sign up - OJT Manager{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block content %}
+<div class="container py-5">
+  <div class="auth-card auth-card-wide card shadow-sm mx-auto">
+    <div class="card-body p-4">
+      <h1 class="h4 mb-1">Create your account</h1>
+      <p class="text-muted mb-3">Choose your role to get started.</p>
+
+      <form method="post" novalidate class="needs-validation" id="signup-form">
+        {% csrf_token %}
+        <div class="btn-group w-100 mb-4" role="group" aria-label="Role">
+          {% for value, label in form.role.field.choices %}
+            <input type="radio" class="btn-check" name="role" id="role-{{ value }}" value="{{ value }}"
+                   {% if form.role.value == value or not form.role.value and value == 'student' %}checked{% endif %}>
+            <label class="btn btn-outline-gold" for="role-{{ value }}">{{ label }}</label>
+          {% endfor %}
+        </div>
+        {% for error in form.role.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+
+        <div class="row">
+          {% include 'partials/field.html' with field=form.first_name col='col-sm-6 mb-3' %}
+          {% include 'partials/field.html' with field=form.last_name col='col-sm-6 mb-3' %}
+          {% include 'partials/field.html' with field=form.username col='col-sm-6 mb-3' %}
+          {% include 'partials/field.html' with field=form.email col='col-sm-6 mb-3' %}
+          {% include 'partials/field.html' with field=form.password1 col='col-sm-6 mb-3' %}
+          {% include 'partials/field.html' with field=form.password2 col='col-sm-6 mb-3' %}
+        </div>
+
+        <div id="student-fields" class="border-top pt-3">
+          <h2 class="h6 text-muted text-uppercase mb-3">OJT placement</h2>
+          <div class="row">
+            {% include 'partials/field.html' with field=form.company_name col='col-sm-6 mb-3' %}
+            {% include 'partials/field.html' with field=form.advisor col='col-sm-6 mb-3' %}
+            {% include 'partials/field.html' with field=form.required_hours col='col-sm-4 mb-3' %}
+            {% include 'partials/field.html' with field=form.start_date col='col-sm-4 mb-3' %}
+            {% include 'partials/field.html' with field=form.end_date col='col-sm-4 mb-3' %}
+          </div>
+        </div>
+
+        <div id="advisor-fields" class="border-top pt-3 d-none">
+          {% include 'partials/field.html' with field=form.invite_code %}
+          <p class="small text-muted">Advisor accounts require the invite code provided by your department.</p>
+        </div>
+
+        <button class="btn btn-gold w-100" type="submit">Create account</button>
+      </form>
+      <p class="text-center small mt-3 mb-0">Already registered? <a href="{% url 'login' %}">Log in</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/auth.js' %}"></script>{% endblock %}

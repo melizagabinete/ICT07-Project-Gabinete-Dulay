@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}My OJT - OJT Manager{% endblock %}
+{% block content %}
+<div class="container-xl py-4" id="student-app">
+  {% if not placement %}
+    <div class="alert alert-warning">Your account has no OJT placement yet. Please contact your advisor or administrator.</div>
+  {% else %}
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h1 class="h3 mb-1">Hello, {{ user.first_name|default:user.username }}</h1>
+      <p class="text-muted mb-0">
+        <i class="bi bi-building me-1"></i>{{ placement.company.name }}
+        <span class="mx-2">&middot;</span><i class="bi bi-person-badge me-1"></i>{{ placement.advisor.display_name }}
+        <span class="mx-2">&middot;</span>{{ placement.start_date|date:"M d, Y" }} &ndash; {{ placement.end_date|date:"M d, Y" }}
+      </p>
+    </div>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary btn-sm" href="{% url 'report_student_csv' %}"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{% url 'report_student_pdf' %}"><i class="bi bi-file-earmark-pdf me-1"></i>Time record PDF</a>
+    </div>
+  </div>
+
+  <!-- progress -->
+  <div class="card mb-4"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-end mb-2">
+      <div><span class="display-6 fw-bold" id="pct-text">0%</span> <span class="text-muted">complete (approved hours)</span></div>
+      <span id="risk-badge" class="badge text-bg-secondary">-</span>
+    </div>
+    <div class="progress stacked-progress" role="progressbar" aria-label="OJT completion">
+      <div class="progress-bar bg-green" id="bar-approved" style="width:0%"></div>
+      <div class="progress-bar bg-warning" id="bar-pending" style="width:0%"></div>
+    </div>
+    <div class="small text-muted mt-2"><span class="legend-dot bg-green"></span>Approved &nbsp; <span class="legend-dot bg-warning"></span>Pending review</div>
+  </div></div>
+
+  <!-- stats -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Approved hours</div><div class="stat-value" id="st-approved">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Pending review</div><div class="stat-value" id="st-pending">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Hours remaining</div><div class="stat-value" id="st-remaining">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><div class="stat-label">Days left</div><div class="stat-value" id="st-days">0</div></div></div></div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- clock -->
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+      <h2 class="h5"><i class="bi bi-stopwatch me-2 text-green"></i>Today</h2>
+      <div id="clock-warning" class="alert alert-warning py-2 small d-none"></div>
+      <div id="clock-idle" class="d-none">
+        <p class="text-muted">You have not clocked in yet today.</p>
+        <button class="btn btn-gold btn-lg w-100" id="btn-clock-in" type="button"><i class="bi bi-play-circle me-2"></i>Clock in</button>
+      </div>
+      <div id="clock-open" class="d-none">
+        <div class="text-center my-2"><div class="timer" id="timer">00:00:00</div><div class="small text-muted" id="since"></div></div>
+        <form id="clock-out-form" novalidate class="needs-validation">
+          <label class="form-label" for="tasks">What did you work on? <span class="text-muted small">(min. 10 characters)</span></label>
+          <textarea class="form-control" id="tasks" rows="4" minlength="10" maxlength="2000" required></textarea>
+          <div class="invalid-feedback">Please describe your tasks (at least 10 characters).</div>
+          <button class="btn btn-danger w-100 mt-3" type="submit"><i class="bi bi-stop-circle me-2"></i>Clock out &amp; submit log</button>
+        </form>
+      </div>
+      <div id="clock-done" class="d-none text-center py-3">
+        <i class="bi bi-check-circle-fill text-success fs-1"></i>
+        <p class="mb-0 mt-2" id="done-text"></p>
+      </div>
+    </div></div></div>
+
+    <!-- chart -->
+    <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+      <h2 class="h5"><i class="bi bi-bar-chart-line me-2 text-green"></i>Hours - last 14 days</h2>
+      <div class="chart-wrap"><canvas id="hours-chart" aria-label="Hours per day chart" role="img"></canvas></div>
+    </div></div></div>
+  </div>
+
+  <!-- tabs -->
+  <ul class="nav nav-pills mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button">Daily logs</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">Weekly reports</button></li>
+  </ul>
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-logs">
+      <div class="card"><div class="card-body">
+        <div class="row g-2 mb-3">
+          <div class="col-sm-4"><select class="form-select" id="f-status" aria-label="Filter by status">
+            <option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
+          <div class="col-sm-8"><input class="form-control" id="f-search" type="search" placeholder="Search tasks or remarks..." aria-label="Search logs" maxlength="100"></div>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle table-hover mb-0">
+            <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Tasks</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody id="logs-body"><tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-reports">
+      <div class="row g-3" id="milestones"><div class="col-12 text-muted">Loading...</div></div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- edit modal -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form id="edit-form" novalidate class="needs-validation">
+    <div class="modal-header"><h5 class="modal-title">Edit tasks</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <p class="small text-muted">Editing sends the log back to your advisor for review.</p>
+      <textarea class="form-control" id="edit-tasks" rows="5" minlength="10" maxlength="2000" required></textarea>
+      <div class="invalid-feedback">Please describe your tasks (at least 10 characters).</div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-gold">Save changes</button></div>
+  </form>
+</div></div></div>
+
+<!-- delete modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-sm modal-dialog-centered"><div class="modal-content">
+  <div class="modal-body text-center p-4"><i class="bi bi-trash3 fs-1 text-danger"></i><p class="mt-2 mb-0">Delete this log entry?</p></div>
+  <div class="modal-footer justify-content-center"><button class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger" id="confirm-delete">Delete</button></div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{% static 'js/student.js' %}"></script>
+{% endblock %}
