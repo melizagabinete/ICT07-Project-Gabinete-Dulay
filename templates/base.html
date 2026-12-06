@@ -14,10 +14,14 @@
   {% block nav %}
   <nav class="navbar navbar-expand-sm app-nav sticky-top">
     <div class="container-xl">
+      {% if user.is_authenticated %}
+      <button class="app-menu-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#appSidebar" aria-controls="appSidebar" aria-label="Open navigation menu">
+        <i class="bi bi-list" aria-hidden="true"></i>
+      </button>
+      {% endif %}
       <a class="navbar-brand fw-bold" href="{% url 'landing' %}"><span class="brand-mark" aria-hidden="true"><i class="bi bi-layers-fill"></i></span>OJT Manager</a>
       <div class="nav-actions ms-auto d-flex align-items-center gap-2">
         {% if user.is_authenticated %}
-          <a class="btn btn-sm btn-outline-gold" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
           <div class="nav-account d-none d-md-block"><span>{{ user.display_name }}</span><small>{{ user.get_role_display }}</small></div>
           <form method="post" action="{% url 'logout' %}" class="m-0">{% csrf_token %}
             <button class="btn btn-sm btn-light" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Log out</button>
@@ -30,6 +34,72 @@
     </div>
   </nav>
   {% endblock %}
+
+  {% if user.is_authenticated %}
+  <aside class="offcanvas offcanvas-start app-sidebar" tabindex="-1" id="appSidebar" aria-labelledby="appSidebarTitle">
+    <div class="offcanvas-header app-sidebar-header">
+      <div class="d-flex align-items-center gap-2">
+        <span class="brand-mark" aria-hidden="true"><i class="bi bi-layers-fill"></i></span>
+        <div>
+          <h2 class="offcanvas-title fs-6 mb-0" id="appSidebarTitle">OJT Manager</h2>
+          <span class="app-sidebar-role">{{ user.get_role_display }}</span>
+        </div>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close navigation menu"></button>
+    </div>
+    <div class="offcanvas-body app-sidebar-body">
+      <nav class="app-sidebar-nav" aria-label="Primary navigation">
+        <span class="app-sidebar-label">Workspace</span>
+        {% if user.role == "student" %}
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}" href="{% url 'student_dashboard' %}">
+            <i class="bi bi-speedometer2" aria-hidden="true"></i><span>My dashboard</span>
+          </a>
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'student_corrections' or request.resolver_match.url_name == 'request_correction' %}active{% endif %}" href="{% url 'student_corrections' %}">
+            <i class="bi bi-clock-history" aria-hidden="true"></i><span>Corrections</span>
+          </a>
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'student_alerts' %}active{% endif %}" href="{% url 'student_alerts' %}">
+            <i class="bi bi-bell" aria-hidden="true"></i><span>Reminders</span>
+          </a>
+        {% elif user.role == "advisor" %}
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'advisor_dashboard' %}active{% endif %}" href="{% url 'advisor_dashboard' %}">
+            <i class="bi bi-speedometer2" aria-hidden="true"></i><span>Advisor dashboard</span>
+          </a>
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'advisor_corrections' or request.resolver_match.url_name == 'decide_correction' %}active{% endif %}" href="{% url 'advisor_corrections' %}">
+            <i class="bi bi-clock-history" aria-hidden="true"></i><span>Corrections</span>
+          </a>
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'advisor_alerts' %}active{% endif %}" href="{% url 'advisor_alerts' %}">
+            <i class="bi bi-bell" aria-hidden="true"></i><span>Cohort alerts</span>
+          </a>
+        {% elif user.role == "supervisor" %}
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'supervisor_dashboard' or request.resolver_match.url_name == 'supervisor_placement' or request.resolver_match.url_name == 'supervisor_review' %}active{% endif %}" href="{% url 'supervisor_dashboard' %}">
+            <i class="bi bi-building-check" aria-hidden="true"></i><span>Supervisor workspace</span>
+          </a>
+        {% elif user.role == "school_ops" or user.is_superuser %}
+          <a class="app-sidebar-link {% if request.resolver_match.url_name == 'coordinator_dashboard' or request.resolver_match.url_name == 'coordinator_placement' %}active{% endif %}" href="{% url 'coordinator_dashboard' %}">
+            <i class="bi bi-grid" aria-hidden="true"></i><span>Placements</span>
+          </a>
+          {% if user.is_staff %}
+          <a class="app-sidebar-link" href="{% url 'admin:index' %}">
+            <i class="bi bi-shield-lock" aria-hidden="true"></i><span>Administration</span>
+          </a>
+          {% endif %}
+        {% endif %}
+      </nav>
+      <div class="app-sidebar-account">
+        <div class="app-sidebar-avatar" aria-hidden="true">{{ user.display_name|slice:":1"|upper|default:user.username|slice:":1"|upper }}</div>
+        <div class="flex-grow-1 min-width-0">
+          <strong>{{ user.display_name }}</strong>
+          <small>{{ user.email }}</small>
+        </div>
+        <form method="post" action="{% url 'logout' %}" class="m-0">{% csrf_token %}
+          <button class="btn btn-sm btn-light app-sidebar-logout" type="submit" aria-label="Log out" title="Log out">
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  {% endif %}
 
   <main id="main-content">
     {% if messages %}<div class="container-xl pt-3">
