@@ -63,11 +63,11 @@ For a MySQL installation, use `DB_ENGINE=mysql`, set the matching `DB_*` variabl
 
 ## Deploy to Vercel
 
-The Neon database is ready for connection. The Vercel application and hosted PDF storage still need setup.
+The verified Vercel Preview uses Neon PostgreSQL and the private `ojt-reports` bucket. Vercel sign-in protects the Preview URL. Once it opens, sign in to OJT Manager with an app account.
 
-1. Import the GitHub repository in Vercel. Use the repository root so the build can access `requirements.txt`, `templates/`, and `static/` alongside `backend/`. Verify that Vercel detects Django and finds `backend/manage.py`. With Django detected, Vercel collects static assets during the build. See the [Vercel Django guide](https://vercel.com/docs/frameworks/full-stack/django).
+1. Deploy from the repository root so Vercel can access `requirements.txt`, `templates/`, and `static/` alongside `backend/`. If the GitHub repository is connected, use its Vercel project. For the CLI, link the existing project and run `vercel deploy --target=preview` to use the Preview variables. Vercel detects `backend/manage.py` and collects static assets during the Django build. See the [Vercel Django guide](https://vercel.com/docs/frameworks/full-stack/django).
 2. Set the Neon variables above. For production, set `DEBUG=False`, generate a separate `SECRET_KEY`, and set `SECURE_COOKIES=True`. Use the actual deployment hostname in `ALLOWED_HOSTS` (for example, `your-project.vercel.app`) and its full HTTPS origin in `CSRF_TRUSTED_ORIGINS`.
-3. Configure Django with private, persistent file storage before using PDF upload or download on Vercel. Copy the existing PDFs into that storage using their stored relative paths, such as `submissions/<placement-id>/<file>.pdf`. Neon contains the submission records. The files are currently in the private local backup. Keep downloads behind the app's authorization check. See [Vercel file system support](https://vercel.com/docs/functions/runtimes#file-system-support).
+3. For private Neon Object Storage, set `S3_BUCKET_NAME`, `S3_ENDPOINT_URL`, `S3_REGION_NAME`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` in Vercel. The transferred reports retain the keys stored in PostgreSQL, such as `submissions/<placement-id>/<file>.pdf`. The app checks permission before serving a report. See [Vercel file system support](https://vercel.com/docs/functions/runtimes#file-system-support).
 4. Test a preview deployment over HTTPS. Check login, student and advisor dashboards, and an authorized PDF upload and download before sharing the production URL. If PDFs pass through the Django function, use `MAX_UPLOAD_SIZE_MB=4` to leave room under Vercel's default 4.5 MB request limit. See the [Vercel payload limit](https://vercel.com/docs/errors/function_payload_too_large).
 
 Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js 4.4.3 are served from `static/vendor/`. Each library includes its upstream license.
