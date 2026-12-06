@@ -116,3 +116,30 @@
 
   window.OJT = { api, h, toast, debounce, fmtDate, fmtTime, fmtDateTime, badge, busy, retryable, validateForm, STATUS_BADGE, RISK_BADGE };
 })();
+
+
+/* Sidebar toggle: collapses/expands the fixed sidebar on desktop (remembered); on mobile Bootstrap's offcanvas handles it. */
+(function () {
+  'use strict';
+  const btn = document.getElementById('appMenuToggle');
+  if (!btn) return;
+  const root = document.documentElement;
+  const desktop = window.matchMedia('(min-width: 992px)');
+  const sync = () => btn.setAttribute('aria-expanded', desktop.matches ? String(!root.classList.contains('sidebar-collapsed')) : 'false');
+  const drawer = document.getElementById('appSidebar');
+  btn.addEventListener('click', () => {
+    if (!desktop.matches) {                     // below lg: open/close the offcanvas drawer
+      if (drawer && window.bootstrap) bootstrap.Offcanvas.getOrCreateInstance(drawer).toggle();
+      return;
+    }
+    const collapsed = root.classList.toggle('sidebar-collapsed');
+    try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0'); } catch (_) { /* storage unavailable */ }
+    sync();
+  });
+  desktop.addEventListener('change', sync);
+  if (drawer) {
+    drawer.addEventListener('shown.bs.offcanvas', () => btn.setAttribute('aria-expanded', 'true'));
+    drawer.addEventListener('hidden.bs.offcanvas', () => btn.setAttribute('aria-expanded', 'false'));
+  }
+  sync();
+})();
