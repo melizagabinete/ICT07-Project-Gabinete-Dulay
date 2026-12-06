@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}OJT Manager - Internship &amp; Capstone Tracking{% endblock %}
 {% block content %}
 <section class="product-hero">
@@ -18,21 +19,19 @@
       </div>
       <div class="col-lg-6">
         <figure class="product-preview mb-0">
-          <figcaption><span class="brand-mark" aria-hidden="true"><i class="bi bi-layers-fill"></i></span><span>Advisor dashboard</span><small>Sample data</small></figcaption>
-          <div class="preview-content">
-            <div class="preview-metrics">
-              <div><span>Active trainees</span><strong>24</strong></div>
-              <div><span>Logs to review</span><strong>08</strong></div>
-              <div><span>Reports to grade</span><strong>05</strong></div>
-            </div>
-            <div class="preview-progress">
-              <h2>Approved hours</h2>
-              <div><span>Sample trainee</span><strong>312 of 480 h</strong></div>
-              <div class="progress" role="progressbar" aria-label="Sample placement progress" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-green" style="width:65%"></div></div>
-            </div>
-            <div class="preview-log"><span class="panel-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span><div><strong>Daily task log</strong><small>7.5 hours submitted</small></div><span class="badge text-bg-warning">Pending review</span></div>
-          </div>
+          <img src="{% static 'images/landingpage-img.png' %}" alt="OJT Manager advisor dashboard preview" class="product-preview-image">
         </figure>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="container-xl pt-5">
+  <div class="card live-banner">
+    <div class="card-body d-flex flex-column flex-md-row align-items-md-center gap-3">
+      <span class="live-dot" aria-hidden="true"></span>
+      <div class="flex-grow-1">
+        <h2 class="h5 mb-1">OJT Manager is live</h2>
+        <p class="text-muted mb-0">The system is online at <a href="https://ojt-manager.vercel.app" class="fw-semibold">ojt-manager.vercel.app</a>. Students, advisors, supervisors and coordinators can sign in and start using it now.</p>
       </div>
     </div>
   </div>
@@ -52,6 +51,37 @@
       <h2 class="h5 mt-3">Track placement progress</h2><p class="text-muted mb-0">See approved hours, identify trainees at risk, and export attendance records.</p>
     </div></article></div>
   </div>
+</section>
+<section class="container-xl py-5" aria-labelledby="flow-title">
+  <h2 class="h3 mb-1" id="flow-title">How it works</h2>
+  <p class="text-muted mb-4">From sign-up to completed hours, in five steps.</p>
+  <ol class="flow-steps row g-3 list-unstyled mb-0">
+    <li class="col-sm-6 col-lg"><div class="flow-step h-100">
+      <span class="flow-num" aria-hidden="true">1</span>
+      <h3 class="h6">Sign up</h3>
+      <p>The student creates an account with their host company, advisor, required hours and dates.</p>
+    </div></li>
+    <li class="col-sm-6 col-lg"><div class="flow-step h-100">
+      <span class="flow-num" aria-hidden="true">2</span>
+      <h3 class="h6">Placement approved</h3>
+      <p>The school coordinator confirms the placement. Attendance opens once it is approved.</p>
+    </div></li>
+    <li class="col-sm-6 col-lg"><div class="flow-step h-100">
+      <span class="flow-num" aria-hidden="true">3</span>
+      <h3 class="h6">Log attendance</h3>
+      <p>The student clocks in and out each day and describes the work done.</p>
+    </div></li>
+    <li class="col-sm-6 col-lg"><div class="flow-step h-100">
+      <span class="flow-num" aria-hidden="true">4</span>
+      <h3 class="h6">Advisor reviews</h3>
+      <p>The advisor approves or rejects each log and grades the weekly PDF reports.</p>
+    </div></li>
+    <li class="col-sm-6 col-lg"><div class="flow-step h-100">
+      <span class="flow-num" aria-hidden="true">5</span>
+      <h3 class="h6">Hours completed</h3>
+      <p>Approved hours add up to the requirement, and records can be exported as CSV or PDF.</p>
+    </div></li>
+  </ol>
 </section>
 <footer class="container-xl site-footer">OJT Manager <span>Internship &amp; capstone tracking</span></footer>
 {% endblock %}

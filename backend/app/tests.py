@@ -53,6 +53,17 @@ class BaseCase(TestCase):
 
 
 class AccessControlTests(BaseCase):
+    def test_landing_shows_auth_links_only_to_anonymous_users(self):
+        anonymous_response = Client().get("/")
+        self.assertContains(anonymous_response, 'href="/login/"')
+        self.assertContains(anonymous_response, 'href="/signup/"')
+
+        authenticated_response = self.client_a.get("/")
+        self.assertContains(authenticated_response, 'href="/dashboard/"')
+        self.assertContains(authenticated_response, "Log out")
+        self.assertNotContains(authenticated_response, 'href="/login/"')
+        self.assertNotContains(authenticated_response, 'href="/signup/"')
+
     def test_anonymous_is_redirected(self):
         r = Client().get("/student/")
         self.assertEqual(r.status_code, 302)

@@ -311,7 +311,8 @@ body { background: var(--surface); color: var(--ink); }
 .product-hero h1 { max-width: 15ch; margin: 0 0 1.25rem; font-weight: 780; font-size: clamp(2.6rem, 5.25vw, 4.8rem); line-height: .99; letter-spacing: -.067em; }
 .product-hero p { max-width: 42ch; margin-bottom: 1.5rem; color: #dae4ff; font-size: clamp(1rem, 2vw, 1.15rem); line-height: 1.65; }
 .product-hero .btn-gold { --bs-btn-bg: #dce7ff; --bs-btn-color: #172c74; --bs-btn-border-color: #dce7ff; --bs-btn-hover-color: #172c74; --bs-btn-hover-bg: white; --bs-btn-hover-border-color: white; }
-.product-preview { color: var(--ink); border: 1px solid #aabfff; border-radius: 1.15rem; overflow: hidden; background: #f2f5ff; box-shadow: 0 24px 80px #0c143d88; }
+.product-preview { width: 100%; margin: 0; overflow: hidden; border: 0; }
+.product-preview-image { display: block; width: 100%; height: auto; object-fit: contain; }
 .product-preview figcaption { display: flex; align-items: center; gap: .58rem; padding: .85rem; background: #fff; font-size: .84rem; font-weight: 700; }
 .product-preview figcaption small { margin-left: auto; color: var(--muted); white-space: nowrap; font-size: .72rem; }
 .preview-content { display: grid; gap: .8rem; padding: clamp(.75rem, 2vw, 1.3rem); }
@@ -397,3 +398,39 @@ body { background: var(--surface); color: var(--ink); }
 .activity-icon.bad { background: #fee2e2; color: #b91c1c; }
 .overview-card .card-body { overflow-wrap: anywhere; }
 .overview-scroll { max-height: 26rem; overflow-y: auto; }
+
+/* ---- Landing: live banner + how it works ---- */
+.live-banner { border-left: 4px solid var(--green); }
+.live-dot {
+  flex: 0 0 auto;
+  width: .85rem;
+  height: .85rem;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 .3rem rgb(34 197 94 / 20%);
+}
+.flow-step { position: relative; padding: 1.1rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.flow-step p { margin: 0; color: var(--muted); font-size: .9rem; }
+.flow-num {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: .7rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--brand);
+  font-weight: 700;
+}
+@media (min-width: 992px) {
+  .flow-steps > li:not(:last-child) .flow-step::after {
+    content: "\F138";            /* bootstrap-icons chevron-right */
+    font-family: "bootstrap-icons";
+    position: absolute;
+    top: 1.55rem;
+    right: -1.05rem;
+    z-index: 1;
+    color: #7a879e;
+    font-size: 1rem;
+  }
+}

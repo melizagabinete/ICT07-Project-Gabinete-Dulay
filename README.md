@@ -1,5 +1,9 @@
 # OJT Manager - Automated Internship & Capstone Tracking System
 
+## Now Live
+
+The system is online at [ojt-manager.vercel.app](https://ojt-manager.vercel.app).
+
 ## Features
 **Student trainee** - clock in/out with live timer, daily task logs, weekly PDF report upload, live completion progress bar (approved vs pending), 14-day hours chart, CSV / PDF time record.
 **Faculty advisor / mentor** - risk-filtered student table (AJAX), review modal to approve/reject logs, bulk approve, grade submissions, create milestones, risk & progress charts, CSV / PDF exports.
