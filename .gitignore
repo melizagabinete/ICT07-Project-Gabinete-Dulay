@@ -7,6 +7,9 @@ __pycache__/
 staticfiles/
 # Secrets & uploads
 .env
+.env.*
+!.env.example
+.vercel/
 media/
 # Tooling / caches
 node_modules/

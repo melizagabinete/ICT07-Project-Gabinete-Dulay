@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/student/milestones/", student.api_milestones, name="api_student_milestones"),
     path("api/student/submissions/", student.api_submit, name="api_student_submit"),
     path("api/student/chart/", student.api_chart, name="api_student_chart"),
+    path("api/student/calendar/", student.api_calendar, name="api_student_calendar"),
 
     # ---- faculty advisor / industry mentor
     path("advisor/", advisor.dashboard, name="advisor_dashboard"),
@@ -33,6 +34,7 @@ urlpatterns = [
     path("api/advisor/milestones/", advisor.api_milestones, name="api_advisor_milestones"),
     path("api/advisor/milestones/<int:pk>/", advisor.api_milestone_delete, name="api_advisor_milestone_delete"),
     path("api/advisor/chart/", advisor.api_chart, name="api_advisor_chart"),
+    path("api/advisor/overview/", advisor.api_overview, name="api_advisor_overview"),
 
     path("student/corrections/", workflows.student_corrections, name="student_corrections"),
     path("student/corrections/<int:pk>/", workflows.request_correction, name="request_correction"),

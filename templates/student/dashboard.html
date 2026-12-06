@@ -91,11 +91,39 @@
 
   <!-- tabs -->
   <ul class="nav nav-pills workspace-tabs mb-3" role="tablist">
-    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button"><i class="bi bi-journal-text" aria-hidden="true"></i>Daily logs</button></li>
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-calendar" type="button"><i class="bi bi-calendar-week" aria-hidden="true"></i>Attendance calendar</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button"><i class="bi bi-journal-text" aria-hidden="true"></i>Daily logs</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Weekly reports</button></li>
   </ul>
   <div class="tab-content">
-    <div class="tab-pane fade show active" id="tab-logs">
+    <div class="tab-pane fade show active" id="tab-calendar">
+      <div class="card"><div class="card-body">
+        <div id="calendar-error"><p class="text-muted mb-0" role="status">Loading calendar…</p></div>
+        <div class="row g-4">
+          <div class="col-lg-7">
+            <div class="cal-toolbar">
+              <button class="btn btn-sm btn-light" type="button" id="cal-prev" aria-label="Previous month"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+              <h2 class="h5 mb-0 flex-grow-1 text-center" id="cal-title" aria-live="polite">&nbsp;</h2>
+              <button class="btn btn-sm btn-light" type="button" id="cal-next" aria-label="Next month"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+              <button class="btn btn-sm btn-outline-gold" type="button" id="cal-today">Today</button>
+            </div>
+            <div class="cal-grid cal-head" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+            <div class="cal-grid" id="cal-grid" role="group" aria-label="Attendance calendar"></div>
+            <ul class="cal-legend list-unstyled mb-0">
+              <li><span class="cal-dot cal-approved"></span>Approved</li>
+              <li><span class="cal-dot cal-pending"></span>Pending approval</li>
+              <li><span class="cal-dot cal-rejected"></span>Rejected</li>
+              <li><span class="cal-dot cal-none"></span>No attendance</li>
+              <li><span class="cal-dot cal-open"></span>Clocked in</li>
+            </ul>
+          </div>
+          <div class="col-lg-5">
+            <div class="cal-detail" id="cal-detail" aria-live="polite"><p class="text-muted mb-0">Select a date to see its daily log.</p></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-logs">
       <div class="card"><div class="card-body">
         <div class="row g-2 mb-3">
           <div class="col-sm-4"><select class="form-select" id="f-status" aria-label="Filter by status">

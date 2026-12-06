@@ -6,5 +6,7 @@ venv/
 .venv/
 .git/
 __pycache__/
+*.pyc
 .vercel/
 staticfiles/
+docs/

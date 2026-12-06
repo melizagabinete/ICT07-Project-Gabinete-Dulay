@@ -15,11 +15,42 @@
 
   <div id="advisor-summary-error"></div>
   <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-people metric-icon" aria-hidden="true"></i><div class="stat-label">Students</div><div class="stat-value" id="st-total">—</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card stat"><div class="card-body"><i class="bi bi-exclamation-diamond metric-icon" aria-hidden="true"></i><div class="stat-label">High risk</div><div class="stat-value text-danger" id="st-high">—</div></div></div></div>
-    <div class="col-6 col-lg-3"><button type="button" class="card stat dashboard-shortcut h-100 w-100 text-start" id="queue-logs"><span class="card-body"><i class="bi bi-clipboard-check metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Logs to review</span><span class="stat-value d-block" id="st-logs">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></button></div>
-    <div class="col-6 col-lg-3"><button type="button" class="card stat dashboard-shortcut h-100 w-100 text-start" id="queue-reports"><span class="card-body"><i class="bi bi-file-earmark-check metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Reports to grade</span><span class="stat-value d-block" id="st-subs">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></button></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card stat"><div class="card-body"><i class="bi bi-people metric-icon" aria-hidden="true"></i><div class="stat-label">Students</div><div class="stat-value" id="st-total">—</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card stat"><div class="card-body"><i class="bi bi-exclamation-diamond metric-icon" aria-hidden="true"></i><div class="stat-label">High risk</div><div class="stat-value text-danger" id="st-high">—</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><button type="button" class="card stat dashboard-shortcut h-100 w-100 text-start" id="queue-logs"><span class="card-body"><i class="bi bi-clipboard-check metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Logs to review</span><span class="stat-value d-block" id="st-logs">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></button></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="card stat dashboard-shortcut h-100 w-100 text-start text-reset text-decoration-none" href="{% url 'advisor_corrections' %}"><span class="card-body"><i class="bi bi-clock-history metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Pending corrections</span><span class="stat-value d-block" id="st-corrections">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><button type="button" class="card stat dashboard-shortcut h-100 w-100 text-start" id="queue-reports"><span class="card-body"><i class="bi bi-file-earmark-check metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Reports to grade</span><span class="stat-value d-block" id="st-subs">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></button></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="card stat dashboard-shortcut h-100 w-100 text-start text-reset text-decoration-none" href="{% url 'advisor_alerts' %}"><span class="card-body"><i class="bi bi-calendar-x metric-icon" aria-hidden="true"></i><span class="stat-label d-block">Overdue reports</span><span class="stat-value d-block" id="st-overdue">—</span></span><i class="bi bi-arrow-up-right shortcut-arrow" aria-hidden="true"></i></a></div>
   </div>
+
+  <section class="mb-4" aria-labelledby="advisor-overview-title">
+    <h2 class="h5 fw-semibold mb-3" id="advisor-overview-title">Cohort overview</h2>
+    <div id="advisor-overview-error"></div>
+    <div class="row g-3 mb-3">
+      <div class="col-lg-7"><div class="card h-100 overview-card"><div class="card-body">
+        <h3 class="h6 fw-semibold mb-3"><i class="bi bi-flag me-2 text-green" aria-hidden="true"></i>Needs attention</h3>
+        <ul class="overview-list overview-scroll" id="ov-attention"><li class="text-muted" role="status">Loading…</li></ul>
+      </div></div></div>
+      <div class="col-lg-5"><div class="card h-100 overview-card"><div class="card-body">
+        <h3 class="h6 fw-semibold mb-3"><i class="bi bi-activity me-2 text-green" aria-hidden="true"></i>Recent activity</h3>
+        <ul class="overview-list overview-scroll" id="ov-activity"><li class="text-muted" role="status">Loading…</li></ul>
+      </div></div></div>
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-6"><div class="card h-100 overview-card"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h3 class="h6 fw-semibold mb-0"><i class="bi bi-trophy me-2 text-green" aria-hidden="true"></i>Attendance ranking</h3>
+          <button class="btn btn-sm btn-link p-0" type="button" id="ov-rank-toggle" hidden>Show all</button>
+        </div>
+        <p class="small text-muted mb-3">Ranked by approved OJT hours.</p>
+        <ol class="overview-list overview-scroll" id="ov-ranking"><li class="text-muted" role="status">Loading…</li></ol>
+      </div></div></div>
+      <div class="col-lg-6"><div class="card h-100 overview-card"><div class="card-body">
+        <h3 class="h6 fw-semibold mb-3"><i class="bi bi-shield-exclamation me-2 text-green" aria-hidden="true"></i>Risk monitoring</h3>
+        <ul class="overview-list overview-scroll" id="ov-risk"><li class="text-muted" role="status">Loading…</li></ul>
+      </div></div></div>
+    </div>
+  </section>
 
   <section aria-labelledby="advisor-work-title">
   <h2 class="h5 fw-semibold mb-3" id="advisor-work-title">Trainee management</h2>
@@ -43,7 +74,7 @@
       </div>
       <div id="advisor-students-error"><p class="text-muted mb-0" role="status">Loading students…</p></div>
       <div class="table-responsive responsive-list"><table class="table align-middle table-hover mb-0">
-        <thead><tr><th>Student</th><th class="d-none d-md-table-cell">Company</th><th>Progress</th><th class="d-none d-lg-table-cell">Pending logs</th><th class="d-none d-lg-table-cell">Last log</th><th>Risk</th><th class="text-end"></th></tr></thead>
+        <thead><tr><th>Student</th><th class="d-none d-md-table-cell">Company</th><th>Progress</th><th class="d-none d-lg-table-cell">Pending logs</th><th class="d-none d-lg-table-cell">Overdue reports</th><th class="d-none d-lg-table-cell">Last log</th><th>Risk</th><th class="text-end"></th></tr></thead>
         <tbody id="students-body"></tbody>
       </table></div>
     </div></div></div>
