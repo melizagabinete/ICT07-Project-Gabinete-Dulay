@@ -221,7 +221,7 @@ def api_chart(request):
 def api_overview(request):
     """Everything the advisor 'at a glance' panels need, built from one set of aggregated rows."""
     rows = enrich_rows(request.user, advisor_student_rows(request.user))
-    attention = sorted((r for r in rows if r["reasons"] and r["risk"] != "completed"),
+    attention = sorted((r for r in rows if r["reasons"]),
                        key=lambda r: r["attention_score"], reverse=True)[:8]
     ranking = [
         {"rank": i, "id": r["id"], "name": r["name"], "approved": r["approved"], "required": r["required"],

@@ -182,7 +182,7 @@
     $('student-reminder-count').hidden = !count;
     const box = $('milestones');
     box.replaceChildren();
-    if (!d.milestones.length) { box.append(h('div', { class: 'col-12 text-muted' }, 'Your advisor has not published any milestones yet.')); return; }
+    if (!d.milestones.length) { box.append(h('div', { class: 'col-12 text-muted' }, 'No weekly reports are assigned for your placement dates.')); return; }
     d.milestones.forEach((m) => box.append(milestoneCard(m)));
   }, 'Could not load weekly reports.');
 
@@ -202,7 +202,7 @@
 
     if (s) body.append(h('a', { class: 'small d-inline-block mt-2', href: s.download_url }, h('i', { class: 'bi bi-download me-1' }), `${s.name} (${s.size_kb} KB)`));
 
-    if (!(s && s.graded)) {
+    if (m.can_upload) {
       const input = h('input', { type: 'file', id: `report-file-${m.id}`, class: 'form-control form-control-sm', accept: 'application/pdf,.pdf', 'aria-label': `PDF for ${m.title}` });
       const btn = h('button', { class: 'btn btn-sm btn-gold', type: 'button' }, h('i', { class: 'bi bi-upload me-1' }), s ? 'Replace' : 'Upload');
       btn.addEventListener('click', () => uploadReport(m, input, btn));
@@ -237,7 +237,7 @@
   }, 'Could not load rejected logs.');
 
   function renderReportAttention(milestones) {
-    const reports = milestones.filter((m) => !m.submission)
+    const reports = milestones.filter((m) => m.reminder)
       .sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 3);
     $('attention-reports').replaceChildren(...reports.map((m) =>
       attentionItem(m.title, `${m.overdue ? 'Overdue since' : 'Due'} ${fmtDate(m.due_date)}`, 'Upload PDF', () => {

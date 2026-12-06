@@ -1,10 +1,13 @@
 """Tests for the attendance calendar API and the advisor overview API."""
-from datetime import timedelta
+from datetime import date, timedelta
 
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
-from .models import AttendanceCorrection, DailyLog, Milestone
-from .tests import BaseCase
+from .models import DailyLog, Milestone, Submission
+from .tests import PDF, BaseCase
 
 
 class CalendarTests(BaseCase):
@@ -68,3 +71,70 @@ class AdvisorOverviewTests(BaseCase):
     def test_dashboards_render(self):
         self.assertContains(self.client_s.get("/student/"), "cal-grid")
         self.assertContains(self.client_a.get("/advisor/"), "ov-attention")
+
+
+class PlacementMilestoneTests(BaseCase):
+    def test_late_start_filters_dashboard_alerts_and_uploads(self):
+        self.pl.start_date = date(2026, 12, 6)
+        self.pl.end_date = date(2027, 1, 6)
+        self.pl.save(update_fields=["start_date", "end_date"])
+
+        def milestone(title, due, advisor=None):
+            return Milestone.objects.create(advisor=advisor or self.adv, title=title, week_number=1, due_date=due)
+
+        october = milestone("October deadline", date(2026, 10, 30))
+        history = milestone("October submission history", date(2026, 10, 31))
+        due_on_start = milestone("Due on the placement start date", self.pl.start_date)
+        due_today = milestone("Due today", date(2026, 12, 7))
+        due_soon = milestone("Due in three days", date(2026, 12, 10))
+        due_on_end = milestone("Due on the placement end date", self.pl.end_date)
+        outside = milestone("After placement", date(2027, 1, 7))
+        other_cohort = milestone("Other advisor", date(2026, 12, 7), self.adv2)
+        Submission.objects.create(
+            placement=self.pl, milestone=history, file="history.pdf",
+            original_name="history.pdf", file_size=10,
+        )
+
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 12, 7)):
+            reports = self.client_s.get("/api/student/milestones/").json()["milestones"]
+            by_id = {report["id"]: report for report in reports}
+            self.assertEqual(set(by_id), {history.pk, due_on_start.pk, due_today.pk, due_soon.pk, due_on_end.pk})
+            self.assertFalse(by_id[history.pk]["can_upload"])
+            self.assertIsNotNone(by_id[history.pk]["submission"])
+            self.assertFalse(by_id[history.pk]["reminder"])
+            self.assertTrue(by_id[due_on_start.pk]["overdue"])
+            self.assertFalse(by_id[due_today.pk]["overdue"])
+            self.assertTrue(by_id[due_soon.pk]["reminder"])
+            self.assertFalse(by_id[due_on_end.pk]["reminder"])
+            self.assertTrue(by_id[due_on_end.pk]["can_upload"])
+
+            reminders = self.client_s.get("/student/reminders/")
+            self.assertContains(reminders, due_soon.title)
+            self.assertNotContains(reminders, october.title)
+            self.assertNotContains(reminders, due_on_end.title)
+            alerts = self.client_a.get("/advisor/alerts/")
+            self.assertContains(alerts, due_on_start.title)
+            self.assertNotContains(alerts, october.title)
+            self.assertEqual(self.client_a.get("/api/advisor/summary/").json()["overdue_reports"], 1)
+            overview = self.client_a.get("/api/advisor/overview/").json()
+            self.assertEqual(overview["attention"][0]["overdue_reports"], 1)
+
+        for unavailable in (october, history, outside, other_cohort):
+            with self.subTest(milestone=unavailable.title):
+                response = self.client_s.post("/api/student/submissions/", {
+                    "milestone_id": unavailable.pk,
+                    "file": SimpleUploadedFile("report.pdf", PDF, content_type="application/pdf"),
+                })
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.pl.submissions.count(), 1)
+
+    def test_completed_hours_still_show_missing_report_to_advisor(self):
+        self.pl.required_hours = 8
+        self.pl.save(update_fields=["required_hours"])
+        self.make_log(1, 8)
+        Milestone.objects.create(
+            advisor=self.adv, title="Still required", week_number=1,
+            due_date=timezone.localdate() - timedelta(days=1),
+        )
+        attention = self.client_a.get("/api/advisor/overview/").json()["attention"]
+        self.assertEqual([(row["risk"], row["overdue_reports"]) for row in attention], [("completed", 1)])

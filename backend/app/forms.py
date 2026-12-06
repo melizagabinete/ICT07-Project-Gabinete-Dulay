@@ -9,6 +9,7 @@ from django.core.validators import RegexValidator
 from django.db import transaction
 
 from .models import Company, Milestone, Placement, User
+from .services import placement_milestones
 from .validators import validate_pdf_upload
 
 
@@ -165,7 +166,7 @@ class MilestoneForm(forms.ModelForm):
 
 
 class SubmissionForm(forms.Form):
-    milestone_id = forms.IntegerField(min_value=1)
+    milestone_id = forms.IntegerField(min_value=1, max_value=2**63 - 1)
     file = forms.FileField(validators=[validate_pdf_upload])
 
     def __init__(self, *args, placement=None, **kwargs):
@@ -175,7 +176,7 @@ class SubmissionForm(forms.Form):
 
     def clean_milestone_id(self):
         mid = self.cleaned_data["milestone_id"]
-        self.milestone = Milestone.objects.filter(pk=mid, advisor=self.placement.advisor).first()
+        self.milestone = placement_milestones(self.placement).filter(pk=mid).first()
         if not self.milestone:
-            raise ValidationError("Unknown milestone.")
+            raise ValidationError("This milestone is not assigned to your placement.")
         return mid

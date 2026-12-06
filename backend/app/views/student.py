@@ -9,9 +9,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from ..forms import ClockOutForm, SubmissionForm
 from ..http import fail, form_fail, json_body, ok
-from ..models import AttendanceCorrection, DailyLog, Milestone, Submission, SupervisorReview
-from ..services import (calendar_for, daily_hours_series, get_placement, parse_month, serialize_log, serialize_submission,
-                        student_progress)
+from ..models import AttendanceCorrection, DailyLog, Submission, SupervisorReview
+from ..services import (calendar_for, daily_hours_series, get_placement, parse_month, placement_milestones,
+                        serialize_log, serialize_submission, student_progress)
 from django.conf import settings
 
 
@@ -161,17 +161,22 @@ def api_milestones(request):
     placement, err = _placement_or_409(request)
     if err:
         return err
-    subs = {s.milestone_id: s for s in placement.submissions.all()}
+    subs = {sub.milestone_id: sub for sub in placement.submissions.select_related("milestone")}
+    assigned = {milestone.pk: milestone for milestone in placement_milestones(placement)}
+    milestones = {**{pk: sub.milestone for pk, sub in subs.items()}, **assigned}
     items = []
     today = timezone.localdate()
-    reminder_end = min(placement.end_date, today + timedelta(days=3))
-    for m in Milestone.objects.filter(advisor=placement.advisor):
+    reminder_end = today + timedelta(days=3)
+    for m in sorted(milestones.values(), key=lambda m: (m.week_number, m.due_date, m.pk)):
         sub = subs.get(m.pk)
+        is_assigned = m.pk in assigned
+        missing = is_assigned and sub is None
         items.append({
             "id": m.pk, "title": m.title, "description": m.description, "week": m.week_number,
             "due_date": m.due_date.isoformat(), "max_score": m.max_score,
-            "overdue": sub is None and m.due_date < today,
-            "reminder": sub is None and placement.start_date <= m.due_date <= reminder_end,
+            "overdue": missing and m.due_date < today,
+            "reminder": missing and m.due_date <= reminder_end,
+            "can_upload": is_assigned and (sub is None or not sub.is_graded),
             "submission": serialize_submission(sub, m) if sub else None,
         })
     return ok(milestones=items, max_upload_mb=settings.MAX_UPLOAD_SIZE_MB)

@@ -21,8 +21,8 @@ Every `POST` / `PATCH` / `DELETE` must send the CSRF token in the `X-CSRFToken` 
 | GET `/api/student/logs/` | `?status=&q=&limit=` | List own logs (AJAX filter) |
 | PATCH `/api/student/logs/<id>/` | `{tasks}` | Edit tasks; log returns to *pending*. Approved logs are locked (409) |
 | DELETE `/api/student/logs/<id>/` | - | Delete a non-approved log |
-| GET `/api/student/milestones/` | - | Advisor's milestones merged with the student's submissions |
-| POST `/api/student/submissions/` | multipart `milestone_id`, `file` (PDF) | Upload / replace a weekly report (blocked once graded) |
+| GET `/api/student/milestones/` | - | Assigned milestones due within the approved placement dates, plus past submission history. Includes `can_upload`, `overdue`, and `reminder`. |
+| POST `/api/student/submissions/` | multipart `milestone_id`, `file` (PDF) | Upload or replace a report for an assigned milestone within the placement dates (blocked once graded). |
 | GET `/api/student/chart/` | - | Last 14 days of hours (approved / pending / rejected) for Chart.js |
 
 ## Faculty advisor / industry mentor (`role = advisor`) - scoped to *own advisees only*

@@ -26,6 +26,13 @@ def get_placement(user):
     return Placement.objects.select_related("company", "advisor", "student").filter(student=user, is_approved=True).first()
 
 
+def placement_milestones(placement):
+    return Milestone.objects.filter(
+        advisor_id=placement.advisor_id,
+        due_date__range=(placement.start_date, placement.end_date),
+    )
+
+
 def student_progress(placement):
     """Aggregate approved / pending hours for one placement with a single query."""
     agg = placement.logs.filter(clock_out__isnull=False).aggregate(
@@ -189,21 +196,26 @@ def calendar_for(placement, first_day):
 
 
 # --------------------------------------------------------------------------- advisor overview
-def overdue_by_placement(advisor):
-    """{placement_id: number of overdue milestones with no submission}. Mirrors workflows.overdue_reports."""
+def missing_overdue_reports(advisor):
+    """Yield each approved placement and its overdue milestones without submissions."""
     today = timezone.localdate()
-    placements = list(Placement.objects.filter(advisor=advisor, is_approved=True))
-    milestones = list(Milestone.objects.filter(advisor=advisor, due_date__lt=today))
+    placements = list(Placement.objects.filter(advisor=advisor, is_approved=True).select_related("student"))
+    milestones = list(Milestone.objects.filter(advisor=advisor, due_date__lt=today).order_by("due_date", "pk"))
     submitted = set(Submission.objects.filter(
         placement__in=placements, milestone__in=milestones,
     ).values_list("placement_id", "milestone_id"))
-    counts = {}
-    for p in placements:
-        counts[p.pk] = sum(
-            1 for m in milestones
-            if p.start_date <= m.due_date <= p.end_date and (p.pk, m.pk) not in submitted
-        )
-    return counts
+    for placement in placements:
+        missing = [
+            milestone for milestone in milestones
+            if placement.start_date <= milestone.due_date <= placement.end_date
+            and (placement.pk, milestone.pk) not in submitted
+        ]
+        if missing:
+            yield placement, missing
+
+
+def overdue_by_placement(advisor):
+    return {placement.pk: len(missing) for placement, missing in missing_overdue_reports(advisor)}
 
 
 def enrich_rows(advisor, rows):

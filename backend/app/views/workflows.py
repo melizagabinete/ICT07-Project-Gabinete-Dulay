@@ -13,8 +13,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from ..forms import ReviewForm
-from ..models import AttendanceCorrection, DailyLog, Milestone, Placement, Submission, SupervisorInvitation, SupervisorReview, User
-from ..services import advisor_student_rows, get_placement
+from ..models import AttendanceCorrection, DailyLog, Placement, SupervisorInvitation, SupervisorReview, User
+from ..services import advisor_student_rows, get_placement, missing_overdue_reports, placement_milestones
 from ..workflow_forms import CorrectionForm, InvitationForm, PlacementApprovalForm, SupervisorReviewForm, SupervisorSignupForm
 
 
@@ -262,30 +262,16 @@ def student_alerts(request):
     today = timezone.localdate()
     if placement:
         submitted = placement.submissions.values_list("milestone_id", flat=True)
-        alerts = Milestone.objects.filter(
-            advisor=placement.advisor, due_date__gte=placement.start_date,
-            due_date__lte=min(placement.end_date, today + timedelta(days=3)),
+        alerts = placement_milestones(placement).filter(
+            due_date__lte=today + timedelta(days=3),
         ).exclude(pk__in=submitted).order_by("due_date")
     return render(request, "workflows/alerts.html", {"page_title": "Report reminders", "milestones": alerts, "today": today})
 
 
-def overdue_reports(advisor):
-    today = timezone.localdate()
-    placements = Placement.objects.filter(advisor=advisor, is_approved=True).select_related("student")
-    milestones = list(Milestone.objects.filter(advisor=advisor, due_date__lt=today).order_by("due_date"))
-    submitted = set(Submission.objects.filter(
-        placement__in=placements, milestone__in=milestones,
-    ).values_list("placement_id", "milestone_id"))
-    overdue = []
-    for placement in placements:
-        missing = [m for m in milestones if placement.start_date <= m.due_date <= placement.end_date
-                   and (placement.pk, m.pk) not in submitted]
-        if missing:
-            overdue.append({"student": placement.student.display_name, "missing": missing})
-    return overdue
-
-
 def advisor_alerts(request):
-    overdue = overdue_reports(request.user)
+    overdue = [
+        {"student": placement.student.display_name, "missing": missing}
+        for placement, missing in missing_overdue_reports(request.user)
+    ]
     at_risk = [row for row in advisor_student_rows(request.user, risk="high") if row["approved"] < row["required"]]
     return render(request, "workflows/alerts.html", {"page_title": "Cohort alerts", "advisor_view": True, "overdue": overdue, "at_risk": at_risk})

@@ -16,7 +16,7 @@ A centralized portal to track student on-the-job-training hours, daily progress 
 | FR-2 | A student can clock in once per day inside their placement period and must clock out with a task description. |
 | FR-3 | Hours are computed in the database (`Sum(clock_out - clock_in)`) and only *approved* hours count toward completion. |
 | FR-4 | Advisors approve or reject each log (reject requires remarks) or bulk-approve pending logs. |
-| FR-5 | Students upload one PDF per milestone; advisors grade it with score and feedback. |
+| FR-5 | Students upload one PDF per assigned milestone. The due date must fall within the approved placement dates. Advisors grade each submission and provide feedback. Prior submissions outside the placement window remain available as read-only history. |
 | FR-6 | Advisors filter students by risk status and search by name/company via AJAX. |
 | FR-7 | Dashboards render Chart.js charts from JSON endpoints. |
 | FR-8 | CSV/PDF exports for advisors (student status) and students (time record). |

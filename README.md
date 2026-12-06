@@ -67,7 +67,7 @@ For a MySQL installation, use `DB_ENGINE=mysql`, set the matching `DB_*` variabl
 
 ## Deploy to Vercel
 
-The verified Vercel Preview uses Neon PostgreSQL and the private `ojt-reports` bucket. Vercel sign-in protects the Preview URL. Once it opens, sign in to OJT Manager with an app account.
+The public Vercel Production deployment and the protected Preview use Neon PostgreSQL and the private `ojt-reports` bucket. Open the public demo at [ojt-manager.vercel.app](https://ojt-manager.vercel.app/). Use an OJT Manager demo account to access a dashboard. Preview URLs also require Vercel sign-in.
 
 1. Deploy from the repository root so Vercel can access `requirements.txt`, `templates/`, and `static/` alongside `backend/`. If the GitHub repository is connected, use its Vercel project. For the CLI, link the existing project and run `vercel deploy --target=preview` to use the Preview variables. Vercel detects `backend/manage.py` and collects static assets during the Django build. See the [Vercel Django guide](https://vercel.com/docs/frameworks/full-stack/django).
 2. Set the Neon variables above. For production, set `DEBUG=False`, generate a separate `SECRET_KEY`, and set `SECURE_COOKIES=True`. Use the actual deployment hostname in `ALLOWED_HOSTS` (for example, `your-project.vercel.app`) and its full HTTPS origin in `CSRF_TRUSTED_ORIGINS`.
@@ -81,6 +81,7 @@ Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js 4.4.3 are served from `sta
 - **Coordinators** approve student placement dates and required hours from `/coordinator/`. New students wait for approval before attendance and report submission open. Existing placements are carried forward as approved by migration `0002`. An administrator can create a user with the **School Coordinator** role in Django admin. Superusers can also open the coordinator workspace.
 - **Company supervisors** accept a placement-specific invitation created by the coordinator. The link expires in seven days, is single use, and can be revoked. An existing supervisor accepts with the matching account. Supervisors can comment on assigned trainees’ completed task logs. The faculty advisor retains approval authority. Supervisor access can be removed by the coordinator.
 - **Attendance corrections** are requested from a daily log or from an open clock. The student enters the corrected times and a reason. Advisors see pending requests and decision history. Approval updates the attendance hours and keeps the original and proposed times. Requests are closed as stale if the underlying log changes before approval.
+- **Weekly reports** are assigned when their due date falls within the trainee’s approved placement, including both start and end dates. Existing submissions outside those dates remain visible as read-only history. Advisors set dated milestones for each placement window.
 - **In-app reminders** show missing reports due within three days and overdue reports on the student dashboard. Cohort alerts flag overdue reports and trainees with a high attendance risk for the assigned advisor. The dashboard recalculates alerts as data changes.
 
 After updating, install the current requirements and run `python backend/manage.py migrate` from the repository root.
