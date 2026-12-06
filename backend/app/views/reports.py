@@ -1,4 +1,4 @@
-from django.http import FileResponse, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -60,6 +60,11 @@ def submission_file(request, pk):
     sub = get_object_or_404(Submission.objects.select_related("placement"), pk=pk)
     if request.user.pk not in (sub.placement.student_id, sub.placement.advisor_id):
         return HttpResponse("Forbidden", status=403)
-    resp = FileResponse(sub.file.open("rb"), as_attachment=True, filename=sub.original_name, content_type="application/pdf")
+    try:
+        file = sub.file.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("The report file is unavailable.") from exc
+    resp = FileResponse(file, as_attachment=True, filename=sub.original_name, content_type="application/pdf")
+    resp["Cache-Control"] = "private, no-store"
     resp["X-Content-Type-Options"] = "nosniff"
     return resp

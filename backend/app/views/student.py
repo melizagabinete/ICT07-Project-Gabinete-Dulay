@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
@@ -181,6 +182,8 @@ def api_submit(request):
     placement, err = _placement_or_409(request)
     if err:
         return err
+    if os.environ.get("VERCEL") and not settings.S3_BUCKET_NAME:
+        return fail("Report upload is temporarily unavailable until private storage is connected.", 503)
     form = SubmissionForm(request.POST, request.FILES, placement=placement)
     if not form.is_valid():
         return form_fail(form)

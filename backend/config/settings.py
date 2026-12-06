@@ -141,6 +141,24 @@ AUTH_RATE_LIMIT_PER_MIN = int(os.environ.get("AUTH_RATE_LIMIT_PER_MIN", "10"))
 # Uploaded PDFs live OUTSIDE the static/URL space and are only served through the
 # permission-checked /files/submissions/<id>/ view.
 MEDIA_ROOT = PROJECT_ROOT / "media"
+S3_BUCKET_NAME = os.environ.get("S3_BUCKET_NAME")
+if S3_BUCKET_NAME:
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": S3_BUCKET_NAME,
+                "endpoint_url": os.environ.get("S3_ENDPOINT_URL"),
+                "region_name": os.environ.get("S3_REGION_NAME"),
+                "access_key": os.environ.get("S3_ACCESS_KEY_ID"),
+                "secret_key": os.environ.get("S3_SECRET_ACCESS_KEY"),
+                "addressing_style": "path",
+                "default_acl": None,
+                "file_overwrite": False,
+            },
+        },
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
 
 # Rate-limit counters. LocMem is per-process; use Redis/Memcached with multiple workers.
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
