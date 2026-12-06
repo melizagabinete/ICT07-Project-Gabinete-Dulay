@@ -7,8 +7,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from ..forms import GradeForm, MilestoneForm, ReviewForm
 from ..http import fail, form_fail, json_body, ok
 from ..models import AttendanceCorrection, DailyLog, Milestone, Placement, Submission
-from ..services import advisor_student_rows, serialize_log, serialize_submission, student_progress
-from .workflows import overdue_reports
+from ..services import (advisor_activity, advisor_student_rows, enrich_rows, overdue_by_placement, serialize_log,
+                        serialize_submission, student_progress)
 
 
 def dashboard(request):
@@ -21,6 +21,7 @@ def api_summary(request):
     counts = {"high": 0, "medium": 0, "low": 0, "completed": 0}
     for r in rows:
         counts[r["risk"]] += 1
+    overdue_total = sum(overdue_by_placement(request.user).values())
     return ok(
         total_students=len(rows),
         risk=counts,
@@ -29,7 +30,8 @@ def api_summary(request):
             log__placement__advisor=request.user, log__placement__is_approved=True,
             status=AttendanceCorrection.Status.PENDING,
         ).count(),
-        alerts=counts["high"] + sum(len(row["missing"]) for row in overdue_reports(request.user)),
+        alerts=counts["high"] + overdue_total,
+        overdue_reports=overdue_total,
         ungraded=sum(r["ungraded_submissions"] for r in rows),
         avg_progress=round(sum(r["percent"] for r in rows) / len(rows), 1) if rows else 0,
     )
@@ -39,7 +41,7 @@ def api_summary(request):
 def api_students(request):
     risk = request.GET.get("risk", "")
     risk = risk if risk in ("high", "medium", "low", "completed") else None
-    students = advisor_student_rows(request.user, risk=risk, query=request.GET.get("q", "").strip()[:100])
+    students = enrich_rows(request.user, advisor_student_rows(request.user, risk=risk, query=request.GET.get("q", "").strip()[:100]))
     if request.GET.get("pending") == "1":
         students = [student for student in students if student["pending_logs"]]
     return ok(students=students)
@@ -213,3 +215,19 @@ def api_chart(request):
         risk=counts,
         progress={"labels": [r["name"] for r in rows], "percent": [r["percent"] for r in rows]},
     )
+
+
+@require_GET
+def api_overview(request):
+    """Everything the advisor 'at a glance' panels need, built from one set of aggregated rows."""
+    rows = enrich_rows(request.user, advisor_student_rows(request.user))
+    attention = sorted((r for r in rows if r["reasons"] and r["risk"] != "completed"),
+                       key=lambda r: r["attention_score"], reverse=True)[:8]
+    ranking = [
+        {"rank": i, "id": r["id"], "name": r["name"], "approved": r["approved"], "required": r["required"],
+         "percent": r["percent"], "risk": r["risk"]}
+        for i, r in enumerate(sorted(rows, key=lambda r: (-r["approved"], r["name"])), start=1)
+    ]
+    watch = sorted((r for r in rows if r["risk"] in ("high", "medium")),
+                   key=lambda r: ({"high": 0, "medium": 1}[r["risk"]], -r["behind_by"], -r["idle_days"]))
+    return ok(attention=attention, ranking=ranking, risk_watch=watch, activity=advisor_activity(request.user))

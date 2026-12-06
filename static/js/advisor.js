@@ -20,6 +20,8 @@
     $('st-high').textContent = d.risk.high;
     $('st-logs').textContent = d.pending_logs;
     $('st-subs').textContent = d.ungraded;
+    $('st-corrections').textContent = d.pending_corrections;
+    $('st-overdue').textContent = d.overdue_reports;
     const counters = { 'advisor-correction-count': d.pending_corrections, 'advisor-alert-count': d.alerts };
     Object.entries(counters).forEach(([id, count]) => {
       $(id).textContent = count;
@@ -58,7 +60,7 @@
     $('export-pdf').href = `/reports/advisor/students.pdf?${params}`;
     const body = $('students-body');
     body.replaceChildren();
-    if (!students.length) { body.append(h('tr', {}, h('td', { colspan: 7, class: 'text-center text-muted py-4' }, $('f-pending').checked ? 'No students match the pending review filter.' : 'No students match.'))); return; }
+    if (!students.length) { body.append(h('tr', {}, h('td', { colspan: 8, class: 'text-center text-muted py-4' }, $('f-pending').checked ? 'No students match the pending review filter.' : 'No students match.'))); return; }
     students.forEach((s) => body.append(
       h('tr', {},
         h('td', {}, h('div', { class: 'fw-semibold' }, s.name), h('div', { class: 'small text-muted' }, `@${s.username}`)),
@@ -67,6 +69,7 @@
           h('div', { class: 'progress', style: 'height:10px' }, h('div', { class: 'progress-bar bg-green', style: `width:${s.percent}%` })),
           h('div', { class: 'small text-muted mt-1' }, `${s.approved.toFixed(1)} / ${s.required} h (${s.percent}%)`)),
         h('td', { class: 'd-none d-lg-table-cell', 'data-label': 'Pending logs' }, s.pending_logs ? badge({ p: 'text-bg-warning' }, 'p', s.pending_logs) : '0'),
+        h('td', { class: 'd-none d-lg-table-cell', 'data-label': 'Overdue reports' }, s.overdue_reports ? badge({ o: 'text-bg-danger' }, 'o', s.overdue_reports) : '0'),
         h('td', { class: 'd-none d-lg-table-cell small', 'data-label': 'Last log' }, s.last_log ? fmtDate(s.last_log) : 'Never'),
         h('td', { 'data-label': 'Risk' }, badge(RISK_BADGE, s.risk, s.risk)),
         h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: (e) => openReview(s.id, e.currentTarget) }, 'Review')))));
@@ -195,14 +198,14 @@
           $('reviewModal').querySelector('.btn-close').focus();
         }
         toast(action === 'approve' ? 'Log approved.' : 'Log rejected.');
-        await Promise.all([loadStudents(), loadSummary(), loadCharts()]);
+        await Promise.all([loadStudents(), loadSummary(), loadCharts(), loadOverview()]);
       } catch (e) {
         error.textContent = e.message;
         if (e.status === 409) {
           actions.hidden = true;
           error.append(' ', h('button', {
             type: 'button', class: 'btn btn-sm btn-outline-secondary',
-            onclick: () => Promise.all([renderReview(), loadStudents(), loadSummary()]),
+            onclick: () => Promise.all([renderReview(), loadStudents(), loadSummary(), loadOverview()]),
           }, 'Refresh logs'));
         }
       } finally {
@@ -230,7 +233,7 @@
         pendingIds = [];
         await renderReview();
       }
-      await Promise.all([loadStudents(), loadSummary(), loadCharts()]);
+      await Promise.all([loadStudents(), loadSummary(), loadCharts(), loadOverview()]);
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -294,7 +297,7 @@
     busy(e.target.querySelector('[type=submit]'), async () => {
       await api(`/api/advisor/submissions/${gradeId}/grade/`, { method: 'POST', body: { score: $('gr-score').value, feedback: $('gr-feedback').value } });
       gradeModal.hide(); toast('Grade saved.');
-      await Promise.all([loadSubmissions(), loadSummary(), loadStudents()]);
+      await Promise.all([loadSubmissions(), loadSummary(), loadStudents(), loadOverview()]);
     });
   });
 
@@ -331,6 +334,75 @@
     });
   });
 
+
+  // ------------------------------------------------------------------ cohort overview
+  let rankingAll = [], rankingExpanded = false;
+  const ACTIVITY_ICON = {
+    log_submitted: ['bi-journal-check', ''], log_approved: ['bi-check2-circle', ''], log_rejected: ['bi-arrow-return-left', 'bad'],
+    report_submitted: ['bi-file-earmark-arrow-up', ''], report_graded: ['bi-patch-check', ''], correction_requested: ['bi-clock-history', 'warn'],
+  };
+
+  function timeAgo(iso) {
+    const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (secs < 60) return 'just now';
+    if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+    if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
+    if (secs < 7 * 86400) return `${Math.floor(secs / 86400)} d ago`;
+    return fmtDate(iso.slice(0, 10));
+  }
+
+  const empty = (text) => h('li', { class: 'text-muted' }, text);
+
+  function renderAttention(rows) {
+    $('ov-attention').replaceChildren(...(rows.length ? rows.map((s) => h('li', {},
+      h('div', { class: 'd-flex flex-wrap justify-content-between align-items-start gap-2' },
+        h('div', {}, h('div', { class: 'fw-semibold' }, s.name, ' ', badge(RISK_BADGE, s.risk, s.risk)),
+          h('div', { class: 'small text-muted' }, `${s.company} · ${s.approved.toFixed(1)} / ${s.required} h (${s.percent}%)`)),
+        h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: (e) => openReview(s.id, e.currentTarget) }, 'Review')),
+      h('div', {}, ...s.reasons.map((r) => h('span', { class: 'reason-chip' }, r))))) : [empty('Nobody needs attention right now. Nice work!')]));
+  }
+
+  function renderRanking() {
+    const rows = rankingExpanded ? rankingAll : rankingAll.slice(0, 5);
+    $('ov-rank-toggle').hidden = rankingAll.length <= 5;
+    $('ov-rank-toggle').textContent = rankingExpanded ? 'Show top 5' : `Show all ${rankingAll.length}`;
+    $('ov-ranking').replaceChildren(...(rows.length ? rows.map((r) => h('li', { class: 'rank-row' },
+      h('span', { class: 'rank-num', 'aria-label': `Rank ${r.rank}` }, r.rank),
+      h('div', { class: 'min-w-0' }, h('div', { class: 'fw-semibold' }, r.name),
+        h('div', { class: 'progress mt-1', style: 'height:8px', role: 'progressbar', 'aria-label': `${r.name} progress`, 'aria-valuenow': r.percent, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+          h('div', { class: 'progress-bar bg-green', style: `width:${r.percent}%` }))),
+      h('div', { class: 'text-end small' }, h('div', { class: 'fw-semibold' }, `${r.approved.toFixed(1)} h`), h('div', { class: 'text-muted' }, `${r.percent}%`)))) : [empty('No students yet.')]));
+  }
+
+  function renderRiskWatch(rows) {
+    $('ov-risk').replaceChildren(...(rows.length ? rows.map((s) => h('li', {},
+      h('div', { class: 'd-flex flex-wrap justify-content-between align-items-start gap-2' },
+        h('div', {}, h('div', { class: 'fw-semibold' }, s.name, ' ', badge(RISK_BADGE, s.risk, s.risk)),
+          h('div', { class: 'small text-muted' }, `Expected ${s.expected_percent}% · actual ${s.percent}%${s.behind_by ? ` · ${s.behind_by}% behind` : ''}`)),
+        h('button', { class: 'btn btn-sm btn-outline-gold', type: 'button', onclick: (e) => openReview(s.id, e.currentTarget) }, 'Review')),
+      h('div', { class: 'small text-muted mt-1' }, s.last_log ? `Last log ${fmtDate(s.last_log)} (${s.idle_days} day${s.idle_days === 1 ? '' : 's'} ago)` : 'No attendance logged yet'))) : [empty('No students are falling behind.')]));
+  }
+
+  function renderActivity(events) {
+    $('ov-activity').replaceChildren(...(events.length ? events.map((ev) => {
+      const [icon, tone] = ACTIVITY_ICON[ev.type] || ['bi-dot', ''];
+      return h('li', { class: 'd-flex gap-2 align-items-start' },
+        h('span', { class: `activity-icon ${tone}` }, h('i', { class: `bi ${icon}`, 'aria-hidden': 'true' })),
+        h('div', { class: 'min-w-0' }, h('div', { class: 'small' }, ev.text), h('div', { class: 'small text-muted' }, timeAgo(ev.at))));
+    }) : [empty('No recent activity yet.')]));
+  }
+
+  const loadOverview = retryable('advisor-overview-error', async (isCurrent) => {
+    const d = await api('/api/advisor/overview/');
+    if (!isCurrent()) return;
+    rankingAll = d.ranking;
+    renderAttention(d.attention);
+    renderRanking();
+    renderRiskWatch(d.risk_watch);
+    renderActivity(d.activity);
+  }, 'Could not load the cohort overview.');
+  $('ov-rank-toggle').addEventListener('click', () => { rankingExpanded = !rankingExpanded; renderRanking(); });
+
   // ------------------------------------------------------------------ boot
-  Promise.all([loadSummary(), loadCharts(), loadStudents(), loadSubmissions(), loadMilestones()]);
+  Promise.all([loadSummary(), loadOverview(), loadCharts(), loadStudents(), loadSubmissions(), loadMilestones()]);
 })();

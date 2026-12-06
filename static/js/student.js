@@ -273,9 +273,108 @@
     }
   }
 
+
+  // ------------------------------------------------------------------ attendance calendar
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const STATE_LABEL = { approved: 'Approved', pending: 'Pending approval', rejected: 'Rejected', open: 'Currently clocked in', none: 'No attendance recorded' };
+  const pad = (n) => String(n).padStart(2, '0');
+  let calMonth = null;      // 'YYYY-MM' currently displayed
+  let calSelected = null;   // 'YYYY-MM-DD'
+  let calData = null;
+
+  const shiftMonth = (ym, delta) => {
+    const [y, m] = ym.split('-').map(Number);
+    const idx = y * 12 + (m - 1) + delta;
+    return `${Math.floor(idx / 12)}-${pad((idx % 12) + 1)}`;
+  };
+
+  const loadCalendar = retryable('calendar-error', async (isCurrent) => {
+    const { calendar } = await api(`/api/student/calendar/${calMonth ? `?month=${calMonth}` : ''}`);
+    if (!isCurrent()) return;
+    calData = calendar;
+    calMonth = calendar.month;
+    if (!calSelected) calSelected = calendar.today.slice(0, 7) === calMonth ? calendar.today : null;
+    renderCalendar();
+  }, 'Could not load the attendance calendar.');
+
+  function dayState(iso, byDate) {
+    const log = byDate.get(iso);
+    if (log) return log.state;
+    if (calData.open_date === iso) return 'open';
+    return 'none';
+  }
+
+  function renderCalendar() {
+    const [y, m] = calMonth.split('-').map(Number);
+    $('cal-title').textContent = `${MONTHS[m - 1]} ${y}`;
+    const first = calData.start.slice(0, 7), last = calData.end.slice(0, 7);
+    $('cal-prev').disabled = calMonth <= first;
+    $('cal-next').disabled = calMonth >= last;
+    const byDate = new Map(calData.days.map((l) => [l.date, l]));
+    const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(h('span', { class: 'cal-cell cal-blank', 'aria-hidden': 'true' }));
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${y}-${pad(m)}-${pad(d)}`;
+      const inPeriod = iso >= calData.start && iso <= calData.end;
+      const future = iso > calData.today;
+      const state = dayState(iso, byDate);
+      const log = byDate.get(iso);
+      const disabled = !inPeriod && !log;
+      const stateClass = disabled ? 'cal-off' : (state === 'none' ? (future ? 'cal-future' : 'cal-none') : `cal-${state}`);
+      const label = `${fmtDate(iso)}: ${disabled ? 'outside your OJT period' : (state === 'none' && future ? 'upcoming' : STATE_LABEL[state])}${log && log.clock_out ? `, ${log.hours.toFixed(2)} hours` : ''}`;
+      cells.push(h('button', {
+        type: 'button', class: `cal-cell ${stateClass}${iso === calData.today ? ' cal-today' : ''}${iso === calSelected ? ' cal-selected' : ''}`,
+        'aria-label': label, 'aria-pressed': iso === calSelected ? 'true' : 'false', disabled: disabled || null,
+        onclick: () => { calSelected = iso; renderCalendar(); },
+      }, h('span', { class: 'cal-num' }, d), log && log.clock_out ? h('span', { class: 'cal-hours' }, `${log.hours.toFixed(1)}h`) : null));
+    }
+    $('cal-grid').replaceChildren(...cells);
+    renderCalendarDetail(byDate);
+  }
+
+  function renderCalendarDetail(byDate) {
+    const box = $('cal-detail');
+    if (!calSelected || calSelected.slice(0, 7) !== calMonth) {
+      box.replaceChildren(h('p', { class: 'text-muted mb-0' }, 'Select a date to see its daily log.'));
+      return;
+    }
+    const log = byDate.get(calSelected);
+    const title = h('h3', { class: 'h6 mb-2' }, fmtDate(calSelected));
+    if (!log) {
+      const open = calData.open_date === calSelected;
+      box.replaceChildren(title, h('p', { class: 'text-muted mb-0' }, open
+        ? 'You are still clocked in from this date. Clock out or request a time correction.'
+        : (calSelected > calData.today ? 'This date has not happened yet.'
+          : (calSelected < calData.start || calSelected > calData.end ? 'This date is outside your OJT period.' : 'No attendance recorded for this date.'))));
+      return;
+    }
+    const tasks = h('p', { class: 'task-cell mb-2' }, log.tasks || (log.clock_out ? 'No tasks recorded.' : 'Still clocked in…'));
+    const actions = h('div', { class: 'd-flex flex-wrap gap-2 mt-3' },
+      h('a', { class: 'btn btn-sm btn-outline-gold', href: log.correction_url }, h('i', { class: 'bi bi-clock-history me-1', 'aria-hidden': 'true' }), 'Request correction'),
+      log.editable ? h('button', { class: 'btn btn-sm btn-outline-secondary', type: 'button', onclick: () => openEdit(log) },
+        h('i', { class: 'bi bi-pencil me-1', 'aria-hidden': 'true' }), log.status === 'rejected' ? 'Revise log' : 'Edit log') : null);
+    box.replaceChildren(...[
+      h('div', { class: 'd-flex justify-content-between align-items-start gap-2' }, title,
+        log.clock_out ? badge(STATUS_BADGE, log.status, STATUS_LABEL[log.status]) : h('span', { class: 'badge text-bg-primary' }, 'Clocked in')),
+      h('dl', { class: 'cal-facts' },
+        h('div', {}, h('dt', {}, 'Clock in'), h('dd', {}, fmtTime(log.clock_in))),
+        h('div', {}, h('dt', {}, 'Clock out'), h('dd', {}, log.clock_out ? fmtTime(log.clock_out) : '—')),
+        h('div', {}, h('dt', {}, 'Hours'), h('dd', {}, log.clock_out ? log.hours.toFixed(2) : '—'))),
+      tasks,
+      log.remarks ? h('div', { class: 'small text-danger' }, h('i', { class: 'bi bi-chat-left-text me-1', 'aria-hidden': 'true' }), `Advisor: ${log.remarks}`) : null,
+      actions].filter(Boolean));
+  }
+
+  const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
+  $('cal-prev').addEventListener('click', () => { calMonth = shiftMonth(calMonth, -1); calSelected = null; loadCalendar(); });
+  $('cal-next').addEventListener('click', () => { calMonth = shiftMonth(calMonth, 1); calSelected = null; loadCalendar(); });
+  $('cal-today').addEventListener('click', () => { calMonth = null; calSelected = null; loadCalendar(); });
+
   // ------------------------------------------------------------------ boot
   async function refreshAll() {
-    await Promise.all([loadSummary(), loadChart(), loadLogs(), loadAttentionLogs(), loadMilestones()]);
+    await Promise.all([loadSummary(), loadChart(), loadLogs(), loadAttentionLogs(), loadMilestones(), loadCalendar()]);
     updateAttentionStatus();
   }
   if (location.hash === '#weekly-reports') {

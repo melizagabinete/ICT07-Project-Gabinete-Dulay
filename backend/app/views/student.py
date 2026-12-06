@@ -10,7 +10,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from ..forms import ClockOutForm, SubmissionForm
 from ..http import fail, form_fail, json_body, ok
 from ..models import AttendanceCorrection, DailyLog, Milestone, Submission, SupervisorReview
-from ..services import (daily_hours_series, get_placement, serialize_log, serialize_submission, student_progress)
+from ..services import (calendar_for, daily_hours_series, get_placement, parse_month, serialize_log, serialize_submission,
+                        student_progress)
 from django.conf import settings
 
 
@@ -208,3 +209,14 @@ def api_chart(request):
     if err:
         return err
     return ok(chart=daily_hours_series(placement))
+
+
+@require_GET
+def api_calendar(request):
+    placement, err = _placement_or_409(request)
+    if err:
+        return err
+    first_day = parse_month(request.GET.get("month", "").strip())
+    if first_day is None:
+        return fail("Month must be formatted as YYYY-MM.")
+    return ok(calendar=calendar_for(placement, first_day))

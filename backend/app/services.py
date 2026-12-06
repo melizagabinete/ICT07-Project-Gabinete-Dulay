@@ -3,12 +3,13 @@ Business logic. All hour calculations are done by database aggregation in the OR
 (Sum over clock_out - clock_in), never by looping rows in Python.
 """
 from collections import defaultdict
-from datetime import timedelta
+import calendar as _calendar
+from datetime import date, timedelta
 
 from django.db.models import Count, DurationField, ExpressionWrapper, F, Max, Q, Sum
 from django.utils import timezone
 
-from .models import DailyLog, Placement, Submission
+from .models import AttendanceCorrection, DailyLog, Milestone, Placement, Submission
 from .risk import risk_for
 
 # Duration of one log row, computed inside the database.
@@ -151,3 +152,137 @@ def advisor_student_rows(advisor, risk=None, query=None):
             "risk": level,
         })
     return rows
+
+
+# --------------------------------------------------------------------------- attendance calendar
+def parse_month(value, today=None):
+    """'YYYY-MM' -> first day of that month, or None when malformed. Empty -> current month."""
+    today = today or timezone.localdate()
+    if not value:
+        return today.replace(day=1)
+    try:
+        year, month = (int(part) for part in value.split("-", 1))
+        return date(year, month, 1)
+    except (ValueError, TypeError):
+        return None
+
+
+def calendar_for(placement, first_day):
+    """All logs for one calendar month plus the placement bounds the UI needs to grey out dates."""
+    last_day = first_day.replace(day=_calendar.monthrange(first_day.year, first_day.month)[1])
+    logs = list(placement.logs.filter(log_date__gte=first_day, log_date__lte=last_day).order_by("log_date"))
+    # An older log that is still open ("currently clocked in") may belong to an earlier month.
+    open_log = placement.logs.filter(clock_out__isnull=True).order_by("-log_date").first()
+    days = []
+    for log in logs:
+        item = serialize_log(log)
+        item["state"] = "open" if log.clock_out is None else log.status
+        days.append(item)
+    return {
+        "month": first_day.strftime("%Y-%m"),
+        "days": days,
+        "open_date": open_log.log_date.isoformat() if open_log else None,
+        "start": placement.start_date.isoformat(),
+        "end": placement.end_date.isoformat(),
+        "today": timezone.localdate().isoformat(),
+    }
+
+
+# --------------------------------------------------------------------------- advisor overview
+def overdue_by_placement(advisor):
+    """{placement_id: number of overdue milestones with no submission}. Mirrors workflows.overdue_reports."""
+    today = timezone.localdate()
+    placements = list(Placement.objects.filter(advisor=advisor, is_approved=True))
+    milestones = list(Milestone.objects.filter(advisor=advisor, due_date__lt=today))
+    submitted = set(Submission.objects.filter(
+        placement__in=placements, milestone__in=milestones,
+    ).values_list("placement_id", "milestone_id"))
+    counts = {}
+    for p in placements:
+        counts[p.pk] = sum(
+            1 for m in milestones
+            if p.start_date <= m.due_date <= p.end_date and (p.pk, m.pk) not in submitted
+        )
+    return counts
+
+
+def enrich_rows(advisor, rows):
+    """Add overdue count, schedule gap, idle days and human-readable reasons to advisor_student_rows()."""
+    overdue = overdue_by_placement(advisor)
+    today = timezone.localdate()
+    for r in rows:
+        start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+        total_days = max((end - start).days, 1)
+        elapsed = min(max((today - start).days, 0), total_days) / total_days
+        expected = round(elapsed * 100, 1)
+        r["expected_percent"] = expected
+        r["behind_by"] = max(round(expected - r["percent"], 1), 0)
+        last = date.fromisoformat(r["last_log"]) if r["last_log"] else None
+        r["idle_days"] = (today - (last or start)).days if today >= start else 0
+        r["overdue_reports"] = overdue.get(r["id"], 0)
+
+        reasons = []
+        if r["risk"] != "completed":
+            if today > end:
+                reasons.append("Placement period ended with hours still short")
+            if r["behind_by"] > 10:
+                reasons.append(f"{r['behind_by']:.0f}% behind schedule")
+            if today >= start and r["idle_days"] >= 4:
+                reasons.append("No attendance logged yet" if not last else f"No attendance for {r['idle_days']} days")
+        if r["pending_logs"]:
+            reasons.append(f"{r['pending_logs']} log{'s' if r['pending_logs'] != 1 else ''} awaiting review")
+        if r["overdue_reports"]:
+            reasons.append(f"{r['overdue_reports']} overdue report{'s' if r['overdue_reports'] != 1 else ''}")
+        if r["ungraded_submissions"]:
+            reasons.append(f"{r['ungraded_submissions']} report{'s' if r['ungraded_submissions'] != 1 else ''} to grade")
+        r["reasons"] = reasons
+        r["attention_score"] = (
+            {"high": 60, "medium": 25}.get(r["risk"], 0)
+            + min(r["pending_logs"], 10) * 3
+            + min(r["overdue_reports"], 10) * 8
+            + min(r["ungraded_submissions"], 10) * 2
+            + min(r["idle_days"], 14)
+        )
+    return rows
+
+
+def advisor_activity(advisor, limit=12):
+    """Newest-first feed of student submissions and advisor decisions."""
+    local = timezone.localtime
+    events = []
+    base = {"placement__advisor": advisor, "placement__is_approved": True}
+
+    logs = (DailyLog.objects.filter(clock_out__isnull=False, **base)
+            .select_related("placement__student").order_by("-updated_at")[:limit])
+    for log in logs:
+        name, day = log.placement.student.display_name, f"{log.log_date:%b %d}"
+        if log.status == DailyLog.Status.PENDING:
+            kind, at, text = "log_submitted", log.updated_at, f"{name} submitted attendance for {day} ({log.hours:.1f} h)"
+        elif log.status == DailyLog.Status.APPROVED:
+            kind, at, text = "log_approved", log.reviewed_at or log.updated_at, f"Approved {name}’s log for {day}"
+        else:
+            kind, at, text = "log_rejected", log.reviewed_at or log.updated_at, f"Returned {name}’s log for {day}"
+        events.append({"type": kind, "text": text, "at": local(at).isoformat(), "placement_id": log.placement_id})
+
+    subs = (Submission.objects.filter(placement__advisor=advisor, placement__is_approved=True)
+            .select_related("placement__student", "milestone").order_by("-uploaded_at")[:limit])
+    for sub in subs:
+        name = sub.placement.student.display_name
+        if sub.is_graded:
+            at = sub.graded_at or sub.uploaded_at
+            events.append({"type": "report_graded", "at": local(at).isoformat(), "placement_id": sub.placement_id,
+                           "text": f"Graded {name}’s {sub.milestone.title} ({sub.score}/{sub.milestone.max_score})"})
+        else:
+            events.append({"type": "report_submitted", "at": local(sub.uploaded_at).isoformat(), "placement_id": sub.placement_id,
+                           "text": f"{name} uploaded {sub.milestone.title}"})
+
+    corrections = (AttendanceCorrection.objects.filter(log__placement__advisor=advisor, log__placement__is_approved=True)
+                   .select_related("log__placement__student").order_by("-created_at")[:limit])
+    for c in corrections:
+        name = c.log.placement.student.display_name
+        if c.status == AttendanceCorrection.Status.PENDING:
+            events.append({"type": "correction_requested", "at": local(c.created_at).isoformat(), "placement_id": c.log.placement_id,
+                           "text": f"{name} requested a time correction for {c.log.log_date:%b %d}"})
+
+    events.sort(key=lambda e: e["at"], reverse=True)
+    return events[:limit]

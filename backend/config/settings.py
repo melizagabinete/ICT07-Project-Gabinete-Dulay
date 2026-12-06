@@ -36,6 +36,21 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
+# --------------------------------------------------------------------------- Vercel
+# Vercel sets VERCEL=1 and exposes the deployment hostnames (no scheme) in these variables.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+if ON_VERCEL:
+    for _name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        _host = os.environ.get(_name, "").strip()
+        if _host:
+            if _host not in ALLOWED_HOSTS:
+                ALLOWED_HOSTS.append(_host)
+            if f"https://{_host}" not in CSRF_TRUSTED_ORIGINS:
+                CSRF_TRUSTED_ORIGINS.append(f"https://{_host}")
+    # TLS is terminated by Vercel's edge; trust its forwarded protocol so Django sees HTTPS
+    # (needed for secure cookies and the CSRF Origin check).
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -50,6 +65,7 @@ INSTALLED_APPS = [
 # that RBAC produces; RateLimit is outermost so abusive clients are cut off early.
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",       # serves /static/ from the function (Vercel has no static server for Django)
     "app.middleware.RateLimitMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -140,7 +156,9 @@ AUTH_RATE_LIMIT_PER_MIN = int(os.environ.get("AUTH_RATE_LIMIT_PER_MIN", "10"))
 
 # Uploaded PDFs live OUTSIDE the static/URL space and are only served through the
 # permission-checked /files/submissions/<id>/ view.
-MEDIA_ROOT = PROJECT_ROOT / "media"
+# Vercel's filesystem is read-only except /tmp, and /tmp is wiped between invocations: PDF uploads
+# only persist if you move MEDIA to external storage (see README, "Deploy to Vercel").
+MEDIA_ROOT = Path("/tmp/media") if ON_VERCEL else PROJECT_ROOT / "media"
 
 # Rate-limit counters. LocMem is per-process; use Redis/Memcached with multiple workers.
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
@@ -154,3 +172,6 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [PROJECT_ROOT / "static"]
 STATIC_ROOT = PROJECT_ROOT / "staticfiles"
+# Serve files straight from static/ and each app's static dir, so the site works even when no
+# `collectstatic` step ran during the Vercel build. (Harmless if collectstatic did run.)
+WHITENOISE_USE_FINDERS = True
