@@ -2,30 +2,52 @@
 {% load static %}
 {% block title %}OJT Manager - Internship &amp; Capstone Tracking{% endblock %}
 {% block content %}
-<section class="product-hero">
+<section class="hero-pro">
+  <span class="hero-orb o1" aria-hidden="true"></span>
+  <span class="hero-orb o2" aria-hidden="true"></span>
   <div class="container-xl">
-    <div class="row align-items-center g-4 g-xl-5">
-      <div class="col-lg-6">
-        <h1>Internship hours,<br class="d-none d-md-inline"> reviews, and reports in one place.</h1>
-        <p>Students record their work and submit weekly reports. Advisors approve hours, grade milestones, and spot trainees who need support.</p>
+    <div class="row align-items-center g-5">
+      <div class="col-lg-6 landing-reveal">
+        <span class="eyebrow"><span class="pill">Live</span>Internship &amp; capstone tracking platform</span>
+        <h1>Internship hours, <span class="grad">reviewed and reported</span> in one place.</h1>
+        <p class="lead-copy">Students log their work and submit weekly reports. Advisors approve hours, grade milestones, and spot trainees who need support before they fall behind.</p>
         <div class="d-flex flex-wrap gap-2">
           {% if user.is_authenticated %}
-            <a href="{% url 'dashboard' %}" class="btn btn-gold btn-lg">Open dashboard <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+            <a href="{% url 'dashboard' %}" class="btn btn-gold btn-cta btn-lg">Open dashboard <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
           {% else %}
-            <a href="{% url 'signup' %}" class="btn btn-gold btn-lg">Create an account <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+            <a href="{% url 'signup' %}" class="btn btn-gold btn-cta btn-lg">Create an account <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
             <a href="{% url 'login' %}" class="btn public-secondary btn-lg">Log in</a>
           {% endif %}
         </div>
+        <ul class="hero-trust">
+          <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Real-time hour tracking</li>
+          <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Risk alerts</li>
+          <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>CSV &amp; PDF exports</li>
+        </ul>
       </div>
-      <div class="col-lg-6">
-        <figure class="product-preview mb-0">
-          <img src="{% static 'images/landingpage-img.png' %}" alt="OJT Manager advisor dashboard preview" class="product-preview-image">
-        </figure>
+      <div class="col-lg-6 landing-reveal" style="animation-delay:.12s">
+        <div class="hero-visual">
+          <div class="frame">
+            <img src="{% static 'images/landingpage-img.png' %}" alt="OJT Manager advisor dashboard preview">
+          </div>
+          <div class="float-chip c1" aria-hidden="true"><span class="ic"><i class="bi bi-check2-circle"></i></span><span>Log approved<small>8.0 hours credited</small></span></div>
+          <div class="float-chip c2" aria-hidden="true"><span class="ic"><i class="bi bi-graph-up-arrow"></i></span><span>On track<small>72% of required hours</small></span></div>
+        </div>
       </div>
     </div>
   </div>
 </section>
-<section class="container-xl pt-5">
+
+<section class="container-xl stats-strip landing-reveal" style="animation-delay:.2s" aria-label="Platform highlights">
+  <div class="strip">
+    <div><strong>4 roles</strong><span>Student, advisor, supervisor, coordinator</span></div>
+    <div><strong>Daily</strong><span>Clock-in &amp; clock-out logs</span></div>
+    <div><strong>Weekly</strong><span>PDF reports &amp; graded milestones</span></div>
+    <div><strong>1-click</strong><span>CSV and PDF record exports</span></div>
+  </div>
+</section>
+
+<section class="container-xl pt-5 mt-4">
   <div class="card live-banner">
     <div class="card-body d-flex flex-column flex-md-row align-items-md-center gap-3">
       <span class="live-dot" aria-hidden="true"></span>
@@ -36,26 +58,36 @@
     </div>
   </div>
 </section>
-<section class="container-xl py-5">
-  <div class="row g-3">
-    <div class="col-md-4"><article class="card h-100"><div class="card-body">
-      <span class="panel-icon"><i class="bi bi-stopwatch" aria-hidden="true"></i></span>
-      <h2 class="h5 mt-3">Record attendance</h2><p class="text-muted mb-0">Clock in and out, describe the work you completed, and send the log to your advisor.</p>
-    </div></article></div>
-    <div class="col-md-4"><article class="card h-100"><div class="card-body">
-      <span class="panel-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-      <h2 class="h5 mt-3">Review weekly reports</h2><p class="text-muted mb-0">Submit a PDF for each milestone and see your advisor’s score and feedback.</p>
-    </div></article></div>
-    <div class="col-md-4"><article class="card h-100"><div class="card-body">
-      <span class="panel-icon"><i class="bi bi-activity" aria-hidden="true"></i></span>
-      <h2 class="h5 mt-3">Track placement progress</h2><p class="text-muted mb-0">See approved hours, identify trainees at risk, and export attendance records.</p>
-    </div></article></div>
+
+<section class="container-xl py-5 my-3">
+  <div class="section-head">
+    <span class="kicker">Features</span>
+    <h2>Everything a placement needs</h2>
+    <p>One workspace for attendance, reports and progress, built for the whole OJT team.</p>
+  </div>
+  <div class="row g-4">
+    <div class="col-md-4"><article class="feature-card">
+      <span class="ficon"><i class="bi bi-stopwatch" aria-hidden="true"></i></span>
+      <h3>Record attendance</h3><p>Clock in and out, describe the work you completed, and send the log to your advisor.</p>
+    </article></div>
+    <div class="col-md-4"><article class="feature-card">
+      <span class="ficon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+      <h3>Review weekly reports</h3><p>Submit a PDF for each milestone and see your advisor’s score and feedback.</p>
+    </article></div>
+    <div class="col-md-4"><article class="feature-card">
+      <span class="ficon"><i class="bi bi-activity" aria-hidden="true"></i></span>
+      <h3>Track placement progress</h3><p>See approved hours, identify trainees at risk, and export attendance records.</p>
+    </article></div>
   </div>
 </section>
+
 <section class="container-xl py-5" aria-labelledby="flow-title">
-  <h2 class="h3 mb-1" id="flow-title">How it works</h2>
-  <p class="text-muted mb-4">From sign-up to completed hours, in five steps.</p>
-  <ol class="flow-steps row g-3 list-unstyled mb-0">
+  <div class="section-head">
+    <span class="kicker">Workflow</span>
+    <h2 id="flow-title">How it works</h2>
+    <p>From sign-up to completed hours, in five steps.</p>
+  </div>
+  <ol class="flow-steps timeline-pro row g-3 list-unstyled mb-0">
     <li class="col-sm-6 col-lg"><div class="flow-step h-100">
       <span class="flow-num" aria-hidden="true">1</span>
       <h3 class="h6">Sign up</h3>
@@ -83,5 +115,15 @@
     </div></li>
   </ol>
 </section>
+
+{% if not user.is_authenticated %}
+<section class="container-xl pb-5">
+  <div class="cta-band">
+    <h2>Ready to simplify your OJT?</h2>
+    <p>Create your account in minutes and start logging hours today.</p>
+    <a href="{% url 'signup' %}" class="btn btn-gold btn-cta btn-lg">Get started free <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+  </div>
+</section>
+{% endif %}
 <footer class="container-xl site-footer">OJT Manager <span>Internship &amp; capstone tracking</span></footer>
 {% endblock %}

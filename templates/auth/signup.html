@@ -2,10 +2,23 @@
 {% block title %}Sign up - OJT Manager{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="container py-5">
-  <div class="auth-card auth-card-wide card shadow-sm mx-auto">
-    <div class="card-body p-4">
-      <h1 class="h4 mb-1">Create your account</h1>
+<div class="container py-4 py-md-5">
+  <div class="auth-shell wide">
+    <aside class="auth-aside">
+      <a class="brandline" href="{% url 'landing' %}"><span class="brand-mark" aria-hidden="true"><i class="bi bi-layers-fill"></i></span>OJT Manager</a>
+      <div>
+        <h2>Start tracking your OJT journey.</h2>
+        <p>Set up your placement once and let the platform handle hours, reviews and reports.</p>
+        <ul class="auth-points">
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Coordinator-verified placements</li>
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Daily logs approved by advisors</li>
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Export records as CSV or PDF</li>
+        </ul>
+      </div>
+      <small>Internship &amp; capstone tracking</small>
+    </aside>
+    <div class="auth-main auth-card">
+      <h1 class="mb-1">Create your account</h1>
       <p class="text-muted mb-3">Choose your role to get started.</p>
 
       <form method="post" novalidate class="needs-validation" id="signup-form">
@@ -46,7 +59,7 @@
 
         <button class="btn btn-gold w-100" type="submit">Create account</button>
       </form>
-      <p class="text-center small mt-3 mb-0">Already registered? <a href="{% url 'login' %}">Log in</a></p>
+      <p class="text-center small mt-4 mb-0 text-muted">Already registered? <a class="fw-semibold" href="{% url 'login' %}">Log in</a></p>
     </div>
   </div>
 </div>

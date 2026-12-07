@@ -2,20 +2,33 @@
 {% block title %}Log in - OJT Manager{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="container py-5">
-  <div class="auth-card card shadow-sm mx-auto">
-    <div class="card-body p-4">
-      <h1 class="h4 mb-1">Welcome back</h1>
-      <p class="text-muted mb-4">Log in to your OJT dashboard.</p>
+<div class="container py-4 py-md-5">
+  <div class="auth-shell">
+    <aside class="auth-aside">
+      <a class="brandline" href="{% url 'landing' %}"><span class="brand-mark" aria-hidden="true"><i class="bi bi-layers-fill"></i></span>OJT Manager</a>
+      <div>
+        <h2>Welcome back to your placement workspace.</h2>
+        <p>Pick up where you left off: logs, reports and progress, all in one place.</p>
+        <ul class="auth-points">
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Clock in and out in seconds</li>
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Track approved hours live</li>
+          <li><i class="bi bi-check-lg" aria-hidden="true"></i>Get advisor feedback on reports</li>
+        </ul>
+      </div>
+      <small>Internship &amp; capstone tracking</small>
+    </aside>
+    <div class="auth-main auth-card">
+      <h1 class="mb-1">Log in</h1>
+      <p class="text-muted mb-4">Enter your credentials to open your dashboard.</p>
       {% if form.non_field_errors %}<div class="alert alert-danger py-2" role="alert">{{ form.non_field_errors.0 }}</div>{% endif %}
       <form method="post" novalidate class="needs-validation" id="login-form">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next }}">
         {% include 'partials/field.html' with field=form.username %}
         {% include 'partials/field.html' with field=form.password %}
-        <button class="btn btn-gold w-100" type="submit">Log in</button>
+        <button class="btn btn-gold w-100" type="submit">Log in <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
       </form>
-      <p class="text-center small mt-3 mb-0">No account yet? <a href="{% url 'signup' %}">Sign up</a></p>
+      <p class="text-center small mt-4 mb-0 text-muted">No account yet? <a class="fw-semibold" href="{% url 'signup' %}">Sign up</a></p>
     </div>
   </div>
 </div>
